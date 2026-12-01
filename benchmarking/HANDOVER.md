@@ -220,8 +220,10 @@ check the evaluator mode before trusting it.
 ## 9. Repository state at handover
 
 ```text
-branch feat/benchmarking: clean, 8 commits ahead of origin at handover time
-required: optimizer-agent + robust_kernelbench (v2, 50d802c or newer)
+branches:   feat/clean-agent   agent + analysis + mini example
+            feat/benchmarking  clean-agent + benchmarking/** only
+            main               default branch, intentionally kept, not used for this work
+required:   optimizer-agent + robust_kernelbench (v2, 50d802c or newer)
 third-party: AlgoTune, OpenEvolve
 not required: automatic_knowledge_discovery (archival only)
 ```
@@ -229,6 +231,7 @@ not required: automatic_knowledge_discovery (archival only)
 Push before moving clusters:
 
 ```bash
+git -C optimizer-agent push origin feat/clean-agent
 git -C optimizer-agent push origin feat/benchmarking
 git -C ../robust_kernelbench push origin v2   # already up to date at 50d802c
 ```

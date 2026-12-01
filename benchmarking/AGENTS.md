@@ -389,9 +389,13 @@ Branches that matter:
 | Repo | Branch | Role |
 |---|---|---|
 | optimizer-agent | `feat/benchmarking` | required: agent + harness + docs |
-| robust_kernelbench | `v2.2-datasets` | required: evaluator |
-| optimizer-agent | `feat/clean-agent` | also carries `analysis/` (dashboard) |
+| robust_kernelbench | `v2` | required: evaluator (50d802c or newer) |
+| optimizer-agent | `feat/clean-agent` | agent-only branch; also carries `analysis/` |
 | automatic_knowledge_discovery | `main` | **not required**; archival only |
+
+`main` stays as the repository's default branch and is intentionally kept; it
+does not carry the agent rewrite or the benchmarks. Work happens on
+`feat/clean-agent` and `feat/benchmarking`.
 
 `experiments/`, `logs/`, generated `tasks_*/` and `openevolve_output/` are
 git-ignored and must not be pushed. No credentials live in the repo (`HF_TOKEN`
