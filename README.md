@@ -417,7 +417,7 @@ conda activate env_vllm30 #vllm (model)
  
 ```bash 
 # to install on cluster.
-export TMPDIR=/hx2-weka/home/nr1713/tmp
+export TMPDIR=$HOME/tmp
 mkdir -p "$TMPDIR"
 pip install --no-cache-dir vllm
 ```

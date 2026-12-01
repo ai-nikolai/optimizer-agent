@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=optagent_cuda
-#SBATCH --chdir=/hx2-weka/home/nr1713/optimizer-agent-simple
-#SBATCH --output=/hx2-weka/home/nr1713/optimizer-agent-simple/logs/optagent_cuda_%j.out
-#SBATCH --error=/hx2-weka/home/nr1713/optimizer-agent-simple/logs/optagent_cuda_%j.err
+#SBATCH --output=logs/optagent_cuda_%j.out
+#SBATCH --error=logs/optagent_cuda_%j.err
 #SBATCH --time=02:00:00
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:1,scratch:100g
@@ -16,7 +15,11 @@
 
 set -uo pipefail
 
-REPO="/hx2-weka/home/nr1713/optimizer-agent-simple"
+REPO="$(cd "${SLURM_SUBMIT_DIR:-$(dirname "${BASH_SOURCE[0]}")/..}" && pwd)"
+if [ ! -d "${REPO}/optimizer_agent" ]; then
+    echo "FATAL: cannot locate the repository root; submit from it or set REPO" >&2
+    exit 1
+fi
 JOB_ID="${SLURM_JOB_ID:-local_$(date +%s)}"
 SCRATCH="${TMPDIR:-/tmp}/optagent_cuda_${JOB_ID}"
 mkdir -p "${SCRATCH}/tmp" "${SCRATCH}/torch_extensions" "${SCRATCH}/triton" "${SCRATCH}/torchinductor" "${SCRATCH}/xdg" "${SCRATCH}/hf_datasets"
@@ -34,7 +37,7 @@ EXPERIMENT_DIR="${EXPERIMENT_DIR:-experiments/opt_agent_cuda_${JOB_ID}}"
 cd "${REPO}"
 mkdir -p logs experiments
 
-source /hx2-weka/home/nr1713/miniconda3/etc/profile.d/conda.sh
+source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
 conda activate env_vllm30
 
 export CUDA_VISIBLE_DEVICES=0
