@@ -105,7 +105,9 @@ Submit **from the repository root**; the launchers resolve `REPO` from
 bash benchmarking/run_final_matrix.sh
 ```
 
-It refuses to run if `squeue` is unreachable, and submits:
+It runs a preflight (Slurm reachable; `optimizer_agent` and `robust_kernelbench`
+importable; AlgoTune and OpenEvolve checkouts present) and refuses to submit
+anything if a check fails. Then it submits:
 
 | Job name prefix | Row | Jobs |
 |---|---|---|

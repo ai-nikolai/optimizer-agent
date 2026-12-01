@@ -34,6 +34,24 @@ fi
 
 cd "${REPO}" || exit 1
 
+# Preflight: fail before submitting anything if the environment is incomplete.
+if ! python -c "import optimizer_agent" >/dev/null 2>&1; then
+    echo "FATAL: optimizer_agent is not importable. Activate the agent env (e.g. env_kb2) and 'pip install -e .'." >&2
+    exit 1
+fi
+if ! python -c "import robust_kernelbench" >/dev/null 2>&1; then
+    echo "FATAL: robust_kernelbench is not importable. Clone it, 'pip install -e' it and set ROBUST_KERNELBENCH_ROOT." >&2
+    exit 1
+fi
+if [ ! -d "${ALGOTUNE_ROOT:-$HOME/AlgoTune}" ]; then
+    echo "FATAL: AlgoTune checkout not found. Set ALGOTUNE_ROOT (or clone to $HOME/AlgoTune)." >&2
+    exit 1
+fi
+if [ ! -d "${OPENEVOLVE_ROOT:-$HOME/openevolve}" ]; then
+    echo "FATAL: OpenEvolve checkout not found. Set OPENEVOLVE_ROOT (or clone to $HOME/openevolve)." >&2
+    exit 1
+fi
+
 SLURM_OPTS=(--parsable --partition="${PARTITION}")
 [ -n "${ACCOUNT}" ] && SLURM_OPTS+=(--account="${ACCOUNT}")
 [ -n "${GRES}" ] && SLURM_OPTS+=(--gres="${GRES}")
