@@ -362,64 +362,63 @@ the metric/profile config.
 python -m unittest discover -s tests -v
 ```
 
-## Getting started:
+## Getting started
 
-
-1. Installation
-```bash
-python3 -m venv env_optagent
-source env_optagent/bin/activate
-
-pip3 install -e .
-```
-
-2. Running example:
-```bash
-# ./examples/test_example/run.sh
-./examples/cuda_engineering/run.sh
-
-# Run the model first
-CUDA_VISIBLE_DEVICES=0 python3 -m sglang.launch_server \
---model-path Qwen/Qwen3-Coder-30B-A3B-Instruct \
---tensor-parallel-size 1 \
---host 0.0.0.0 \
---port 30000 \
---enable-memory-saver
-```
+### 1. Install
 
 ```bash
-# ornith-ai/Ornith-1.5-35B-A3B
-# ornith-ai/Ornith-1.5-9B
-CUDA_VISIBLE_DEVICES=0 vllm serve ornith-ai/Ornith-1.5-9B \
-    --tensor-parallel-size 1 \
-    --host 0.0.0.0 --port 30000 \
-    --tensor-parallel-size 1 \
-    --host 0.0.0.0 \
-    --port 30000 \
-    --enable-auto-tool-choice \
-    --tool-call-parser qwen3_xml \
-    --reasoning-parser qwen3 \
-    --trust-remote-code
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
 ```
 
-## Other useful commands:
+### 2. Smoke test — no model server
+
 ```bash
-salloc --partition=interactive-gpu --gres=gpu:h200:1 --time=08:00:00 --ntasks=1 --cpus-per-task=16 --gpu-bind=closest
-srun --pty --overlap --jobid=1048235 bash
-
-source ~/miniconda3/etc/profile.d/conda.sh
-conda activate
-conda activate env_model2 #sglang
-conda activate env_kb2 #kb
-conda activate env_vllm30 #vllm (model)
+TEST=1 bash examples/generic_task/run.sh
 ```
 
- 
-```bash 
-# to install on cluster.
+This runs the complete search loop with a deterministic stub model. Results go
+to `experiments/generic_task/`.
+
+### 3. Run against a model
+
+`optimizer-agent` only needs an **OpenAI-compatible** endpoint
+(`/v1/chat/completions`); it does not contain CUDA, ROCm or device code. Start
+vLLM, SGLang, or use a hosted API, then point the example at it:
+
+```bash
+MODEL_URL=http://localhost:30000 \
+MODEL_NAME=Qwen/Qwen3-Coder-30B-A3B-Instruct \
+MODEL_API_KEY=<no_key> \
+bash examples/generic_task/run.sh
+```
+
+Server examples:
+
+```bash
+# NVIDIA (CUDA)
+vllm serve Qwen/Qwen3-Coder-30B-A3B-Instruct \
+  --port 30000 --tensor-parallel-size 1 --max-model-len 32768
+
+# AMD (ROCm) — same API, ROCm build of vLLM/SGLang
+HIP_VISIBLE_DEVICES=0 vllm serve Qwen/Qwen3-Coder-30B-A3B-Instruct \
+  --port 30000 --tensor-parallel-size 1 --max-model-len 32768
+```
+
+See [`examples/generic_task/README.md`](examples/generic_task/README.md) for the
+full walkthrough, the evaluator contract, and how to adapt the example to your
+own task.
+
+### Other useful commands
+
+```bash
+# optional: Slurm allocation (edit the partition/GRES for your cluster)
+salloc --partition=gpu --gres=gpu:1 --time=08:00:00 --ntasks=1 --cpus-per-task=16
+
+# optional: keep caches off the shared home filesystem
 export TMPDIR=$HOME/tmp
 mkdir -p "$TMPDIR"
-pip install --no-cache-dir vllm
 ```
 
 ## (C) Nikolai Rozanov - 2026 - Present

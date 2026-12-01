@@ -1,8 +1,10 @@
-CUDA_VISIBLE_DEVICES=1 optimizer-agent \
-    --baseline ./examples/cuda_engineering/baseline.py \
-    --reference ./examples/cuda_engineering/reference.py \
-    --evaluate ./examples/cuda_engineering/evaluate.py \
-    --prompt-config-file ./examples/cuda_engineering/prompt_config.json
+#!/usr/bin/env bash
+# Convenience wrapper for the self-contained generic example.
+#
+#   bash run.sh          # needs an OpenAI-compatible server (MODEL_URL)
+#   TEST=1 bash run.sh   # offline smoke test
+#
+# See examples/generic_task/README.md for the full guide.
 
-
-# optimizer-agent --baseline baseline.py --evaluate evaluate.py
+set -euo pipefail
+exec bash "$(dirname "${BASH_SOURCE[0]}")/examples/generic_task/run.sh" "$@"

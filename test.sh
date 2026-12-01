@@ -1,14 +1,15 @@
-optimizer-agent \
-    --baseline ./examples/test_example/baseline.py \
-    --reference ./examples/test_example/reference.py \
-    --evaluate ./examples/test_example/evaluate.py \
-    --prompt-config-file ./examples/test_example/prompt_config.json \
-    --num-iterations 2 \
-    --num-map-elites 3 \
-    --use-feedback \
-    --use-strategy \
-    --predecessor-selection-method map_elites \
-    --test
+#!/usr/bin/env bash
+# Offline smoke test of the generic example: no model server required.
+#
+#   bash test.sh
+#
+# For the unit/integration tests use:
+#   python -m pytest tests -q
 
-# Selection choices: bestN_last, bestN_all, map_elites
-# optimizer-agent --baseline baseline.py --evaluate evaluate.py
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+TEST=1 \
+NUM_ITERATIONS="${NUM_ITERATIONS:-2}" \
+NUM_SAMPLES="${NUM_SAMPLES:-2}" \
+exec bash examples/generic_task/run.sh
