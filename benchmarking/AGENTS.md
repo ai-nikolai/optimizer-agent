@@ -387,7 +387,7 @@ Branches that matter:
 |---|---|---|
 | optimizer-agent | `feat/benchmarking` | required: agent + harness + docs |
 | robust_kernelbench | `v2.2-datasets` | required: evaluator |
-| optimizer-agent | `feat/analysis` | optional: dashboard |
+| optimizer-agent | `feat/clean-agent` | also carries `analysis/` (dashboard) |
 | automatic_knowledge_discovery | `main` | **not required**; archival only |
 
 `experiments/`, `logs/`, generated `tasks_*/` and `openevolve_output/` are
