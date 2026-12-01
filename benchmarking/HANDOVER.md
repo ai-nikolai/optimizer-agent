@@ -65,7 +65,7 @@ cd optimizer-agent && git checkout feat/benchmarking
 # required evaluator (imported, not vendored)
 git clone https://github.com/ai-nikolai/robust_kernelbench.git ../robust_kernelbench
 pip install -e ../robust_kernelbench
-git -C ../robust_kernelbench log --oneline -1     # 1139ebc or newer
+git -C ../robust_kernelbench log --oneline -1     # v2 (50d802c) or newer
 
 # third-party, per benchmark
 git clone https://github.com/oripress/AlgoTune.git ../AlgoTune
@@ -219,7 +219,7 @@ check the evaluator mode before trusting it.
 
 ```text
 branch feat/benchmarking: clean, 8 commits ahead of origin at handover time
-required: optimizer-agent + robust_kernelbench (>= 1139ebc)
+required: optimizer-agent + robust_kernelbench (v2, 50d802c or newer)
 third-party: AlgoTune, OpenEvolve
 not required: automatic_knowledge_discovery (archival only)
 ```
@@ -228,5 +228,5 @@ Push before moving clusters:
 
 ```bash
 git -C optimizer-agent push origin feat/benchmarking
-git -C ../robust_kernelbench push origin v2.2-datasets
+git -C ../robust_kernelbench push origin v2   # already up to date at 50d802c
 ```

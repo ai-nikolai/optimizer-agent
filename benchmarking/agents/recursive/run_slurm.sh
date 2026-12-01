@@ -51,6 +51,7 @@ export TRITON_CACHE_DIR="${SCRATCH}/triton"
 export TORCHINDUCTOR_CACHE_DIR="${SCRATCH}/torchinductor"
 export XDG_CACHE_HOME="${SCRATCH}/xdg"
 export HF_DATASETS_CACHE="${SCRATCH}/hf_datasets"
+export KB_BUILD_ROOT="${SCRATCH}/kernel_builds"
 export KERNEL_BUILD_ROOT="${SCRATCH}/kernel_builds"
 
 MODEL_NAME="${MODEL_NAME:-Qwen/Qwen3-Coder-30B-A3B-Instruct}"

@@ -54,7 +54,7 @@ cd optimizer-agent && git checkout feat/benchmarking
 #    correctness failures; see ROBUST_KERNELBENCH_FEEDBACK.md)
 # MANUAL STEP: pull the evaluator. It is imported, not vendored.
 git clone https://github.com/ai-nikolai/robust_kernelbench.git ../robust_kernelbench
-git -C ../robust_kernelbench log --oneline -1      # expect 1139ebc or newer
+git -C ../robust_kernelbench log --oneline -1      # expect v2 (50d802c) or newer
 pip install -e ../robust_kernelbench                # editable, so the checkout is the source of truth
 
 # 3. third-party, per benchmark
@@ -257,7 +257,7 @@ Rules the aggregator applies (do not "fix" these without reading the history):
    `mismatch_index`, `trial`, `seed`, `correctness_status` and
    `metadata.trial_results`, plus a `timeout_s` and regression tests. The report
    that drove it is `benchmarking/ROBUST_KERNELBENCH_FEEDBACK.md`; keep the
-   checkout at or above `1139ebc`. Historical KernelBench runs predate the fix,
+   checkout on `v2` (which includes `1139ebc`). Historical KernelBench runs predate the fix,
    so their rejection messages are the old `TypeError`.
 2. **OpenEvolve AlgoTune timeouts.** Ten tasks (`lp_box`, `qp`, `lasso`,
    `lyapunov_stability`, `channel_capacity`, `chebyshev_center`, `lp_centering`,
@@ -275,11 +275,14 @@ Rules the aggregator applies (do not "fix" these without reading the history):
    refused); use `squeue` + the run artifacts.
 6. **Home quota is 1 TB.** Runs must use `--gres=scratch` and `$TMPDIR`
    (launchers already do); only results and logs belong in home.
-7. **AlgoTune was exploitable before robust mode.** A candidate could import
+7. **KernelBench precision/copy issues are fixed in `robust_kernelbench` v2.**
+   Raw timings are preserved and `improved`/`is_reference_copy` are exposed.
+   Keep the checkout on `v2` (or newer).
+8. **AlgoTune was exploitable before robust mode.** A candidate could import
    the official task and/or cache on `id(problem)`; the same solver scored
    19,781x versus a real 0.93x on `affine_transform_2d`. Always run published
    AlgoTune numbers with `ALGOTUNE_ROBUST=1` (default in the launchers now).
-8. **v11 (robust_kernelbench harness) is invalid** (0/100 valid in the fair
+9. **v11 (robust_kernelbench harness) is invalid** (0/100 valid in the fair
    run due to CUDA OOM). Do not use it in comparisons.
 
 ## 8. What to do next
@@ -360,7 +363,7 @@ What a new machine needs is exactly:
 
 ```text
 optimizer-agent (feat/benchmarking)   our code
-robust_kernelbench (>= 1139ebc)        imported evaluator
+robust_kernelbench (v2, 50d802c or newer)        imported evaluator
 ```
 
 Everything else is upstream (AlgoTune tasks, OpenEvolve) or archival (the AKD

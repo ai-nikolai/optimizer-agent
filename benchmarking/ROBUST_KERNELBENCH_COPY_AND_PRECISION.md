@@ -1,5 +1,10 @@
 # Feedback for `robust_kernelbench`: timing precision and reference-copy detection
 
+> **Status: implemented in `v2`.** `e4d3304` keeps raw timings, adds
+> `is_reference_copy` / `source_similarity` and detects exact/semantic copies;
+> `50d802c` exposes `improvement_epsilon`. The notes below are the original
+> report and remain the specification.
+
 Two related items. The first is a measurement bug we hit while comparing agents;
 the second is the guard you asked about, which we recommend adding as a **flag**,
 not an error.

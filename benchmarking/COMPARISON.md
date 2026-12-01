@@ -167,10 +167,10 @@ All rows are scored by the same evaluator per task family (see above).
   `affine_transform_2d` (real speed ~0.9x). See "Why the historical outliers
   were fake" below.
 - **KernelBench**: `robust_kernelbench` (5 correctness trials, 3 timing trials,
-  L2 flush), 3 h per-task cap. Note that the evaluator stores timings at 3
-  significant digits, so results within ~0.5% collapse to exactly `1.000`;
-  report the improved share alongside the median
-  (`ROBUST_KERNELBENCH_COPY_AND_PRECISION.md`). The cap is deliberately the same for every agent,
+  L2 flush), 3 h per-task cap. `v2` keeps raw timings (no more artificial
+  `1.000` ties) and exposes `improved`, `is_reference_copy` and
+  `source_similarity`, so report the improved share and copy rate alongside the
+  median. The cap is deliberately the same for every agent,
   so a task that cannot finish in 3 h is recorded as a timeout for all of them.
 - **Debug**: both benchmarks are run with and without the debug stage; the
   no-debug arm is the fair comparison because OpenEvolve has no debug stage.

@@ -76,7 +76,7 @@ def main():
     solution_path = Path(args.solution).resolve()
     reference_path = Path(args.reference).resolve()
     workdir = solution_path.parent
-    build_root = os.environ.get("KB_BUILD_ROOT")
+    build_root = os.environ.get("KB_BUILD_ROOT") or os.environ.get("KERNEL_BUILD_ROOT")
     if build_root:
         key = hashlib.sha1(str(solution_path).encode("utf-8")).hexdigest()[:12]
         build_root = Path(build_root) / key
@@ -96,6 +96,11 @@ def main():
         "runtime_original_ms": None,
         "runtime": None,
         "runtime_original": None,
+        "correctness_status": None,
+        "is_reference_copy": None,
+        "source_similarity": None,
+        "improved": False,
+        "error_kind": "",
         "error": "",
     }
 
@@ -120,6 +125,8 @@ def main():
                 atol=_env_float("KB_ATOL"),
                 rtol=_env_float("KB_RTOL"),
                 flush_l2=os.environ.get("KB_FLUSH_L2", "1") not in ("0", "false", "False"),
+                timeout_s=_env_float("KB_EVAL_TIMEOUT"),
+                improvement_epsilon=_env_float("KB_IMPROVEMENT_EPSILON", 0.0),
             )
             data = (
                 kernel_result.model_dump()
@@ -153,6 +160,11 @@ def main():
                     "runtime_original_ms": runtime_original,
                     "runtime": runtime,
                     "runtime_original": runtime_original,
+                    "correctness_status": data.get("correctness_status"),
+                    "is_reference_copy": data.get("is_reference_copy"),
+                    "source_similarity": data.get("source_similarity"),
+                    "improved": bool(data.get("improved")),
+                    "error_kind": metadata.get("error_kind", ""),
                     "error": _error_from(data, metadata),
                 }
             )

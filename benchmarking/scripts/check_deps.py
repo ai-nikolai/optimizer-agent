@@ -26,7 +26,9 @@ CHECKS = [
         "required": True,
         "why": "KernelBench evaluation (imported by tasks/kernelbench/evaluate.py)",
         "install": "pip install -e $HOME/robust_kernelbench",
-        "min_feature": ("evaluate_single", "error_kind"),
+        "min_features": [("evaluate_single", "error_kind"),
+                        ("evaluate_single", "is_reference_copy"),
+                        ("utils.utils_data", "improved")],
     },
     {
         "module": "AlgoTuneTasks",
@@ -82,19 +84,20 @@ def check(spec: dict) -> bool:
     version = getattr(module, "__version__", "")
     print(f"[ok]   {label:22s} {version:8s} {path}")
 
-    feature = spec.get("min_feature")
-    if feature:
-        mod_name, attr = feature
+    missing = []
+    for mod_name, attr in spec.get("min_features", []):
         try:
             target = importlib.import_module(f"{label}.{mod_name}")
             source = Path(target.__file__).read_text()
         except Exception:  # noqa: BLE001
             source = ""
         if attr not in source:
-            print(
-                f"[warn] {label}: this checkout predates the structured correctness fix "
-                f"(no `{attr}`); update it before running KernelBench."
-            )
+            missing.append(attr)
+    if missing:
+        print(
+            f"[warn] {label}: checkout predates required features "
+            f"({', '.join(missing)}); use v2 or newer."
+        )
     return True
 
 
