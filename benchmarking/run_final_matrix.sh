@@ -90,6 +90,9 @@ fi
 export ALGOTUNE_ROOT="${ALGOTUNE_ROOT:-$HOME/AlgoTune}"
 export OPENEVOLVE_ROOT="${OPENEVOLVE_ROOT:-$HOME/openevolve}"
 export ROBUST_KERNELBENCH_ROOT="${ROBUST_KERNELBENCH_ROOT:-$HOME/robust_kernelbench}"
+# The shared venv's editable install may point at an older checkout; make the
+# configured root win for the preflight and the OpenEvolve preparation scripts.
+export PYTHONPATH="${REPO}:${ROBUST_KERNELBENCH_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
 SLURM_OPTS=(--parsable --partition="${PARTITION}")
 [ -n "${ACCOUNT}" ] && SLURM_OPTS+=(--account="${ACCOUNT}")

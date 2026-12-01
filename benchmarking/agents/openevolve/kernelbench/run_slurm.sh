@@ -36,7 +36,7 @@ fi
 OPENEVOLVE_ROOT="${OPENEVOLVE_ROOT:-$HOME/openevolve}"
 # Dataset loader for task preparation (evaluation uses the vendored
 # robust_kernelbench package).
-ROBUST_KB="${ROBUST_KB:-$HOME/robust_kernelbench}"
+ROBUST_KB="${ROBUST_KB:-${ROBUST_KERNELBENCH_ROOT:-$HOME/robust_kernelbench}}"
 JOB_ID="${SLURM_JOB_ID:-local_$(date +%s)}"
 if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
     JOB_ID="${JOB_ID}_a${SLURM_ARRAY_TASK_ID}"

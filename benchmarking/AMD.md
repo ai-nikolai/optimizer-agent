@@ -46,7 +46,9 @@ cd /home/nr1713/optimizer-agent
 # Agent + evaluator environment. The launchers activate it themselves when
 # AGENT_VENV is set; otherwise they fall back to conda env_kb2.
 export AGENT_VENV=/home/nr1713/.venvs/env_kb2
-export ROBUST_KERNELBENCH_ROOT=/home/nr1713/robust_kernelbench
+# The finished AMD port lives in the v2 worktree; the venv's editable install
+# still maps to the legacy checkout, so point ROBUST_KERNELBENCH_ROOT here.
+export ROBUST_KERNELBENCH_ROOT=/home/nr1713/robust_kernelbench-v2
 
 # Either install a ROCm vLLM, or use an existing OpenAI-compatible endpoint:
 export EXTERNAL_SERVER=1

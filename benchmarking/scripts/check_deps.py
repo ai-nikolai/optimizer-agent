@@ -74,6 +74,25 @@ def _resolve_root(spec: dict) -> Path:
     return Path(spec["default"].replace("$HOME", str(Path.home()))).expanduser()
 
 
+def _module_source(root: Path, package: str, mod_name: str) -> str:
+    """Read a module's source without importing it.
+
+    Importing ``robust_kernelbench.evaluate_single`` pulls in torch, which is
+    not importable on a login node (missing ``libatomic``). The feature check
+    only needs the text, so read the checkout directly and fall back to an
+    import for non-editable installs.
+    """
+    rel = Path(package) / Path(*mod_name.split("."))
+    for candidate in (root / rel.with_suffix(".py"), root / rel / "__init__.py"):
+        if candidate.exists():
+            return candidate.read_text(errors="replace")
+    try:
+        target = importlib.import_module(f"{package}.{mod_name}")
+        return Path(target.__file__).read_text(errors="replace")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def check(spec: dict) -> bool:
     root = _resolve_root(spec)
     if root.exists() and str(root) not in sys.path:
@@ -106,11 +125,7 @@ def check(spec: dict) -> bool:
 
     missing = []
     for mod_name, attr in spec.get("min_features", []):
-        try:
-            target = importlib.import_module(f"{label}.{mod_name}")
-            source = Path(target.__file__).read_text()
-        except Exception:  # noqa: BLE001
-            source = ""
+        source = _module_source(root, label, mod_name)
         if attr not in source:
             missing.append(attr)
     if missing:

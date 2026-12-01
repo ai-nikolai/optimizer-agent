@@ -99,7 +99,7 @@ oa_start_model_server "logs/vllm_optagent_akd_${JOB_ID}.log" || exit 1
 trap oa_stop_model_server EXIT
 
 oa_activate_agent_env || exit 1
-ROBUST_KB="${ROBUST_KB:-$HOME/robust_kernelbench}"
+ROBUST_KB="${ROBUST_KB:-${ROBUST_KERNELBENCH_ROOT:-$HOME/robust_kernelbench}}"
 export ROBUST_KERNELBENCH_ROOT="${ROBUST_KB}"
 export PYTHONPATH="${REPO}:${ROBUST_KB}:${PYTHONPATH:-}"
 if [ -d "${ROBUST_KB}/.git" ]; then

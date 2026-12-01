@@ -12,14 +12,16 @@ contract described below.
 
 ## 0. TL;DR
 
-- Work from **`origin/v2`** (or `v2.2-datasets`); both are `50d802c`.
-- **Do not use `main` (`1497dbb`).** It has no
-  `robust_kernelbench/inference_common.py` and lacks the v2 metadata
-  (`error_kind`, `is_reference_copy`, `improved`).
-- Install it **editable** (`pip install -e .`). The checkout is the source of
-  truth, so switching to `v2` needs no reinstall.
-- Keep the checkout path stable; `optimizer-agent` reads it through
-  `ROBUST_KERNELBENCH_ROOT`.
+- **The AMD port is complete**: branch `amd-port`, commit `59cfc28`, in the
+  worktree `/home/nr1713/robust_kernelbench-v2` (based on `v2` `50d802c`).
+- Point `ROBUST_KERNELBENCH_ROOT` at that worktree and keep it on `PYTHONPATH`.
+  The shared venv's editable install still maps to the legacy `main` checkout,
+  so `PYTHONPATH` is what selects the port. The launchers do this for you.
+- **Do not use the legacy `main` checkout (`1497dbb`).** It has no
+  `robust_kernelbench/inference_common.py`, no `pyproject.toml`, and lacks the
+  v2 metadata (`error_kind`, `is_reference_copy`, `improved`).
+- The interface contract below is unchanged. AMD adds ROCm metadata and
+  normalises build directories to absolute paths.
 
 ---
 
@@ -27,64 +29,52 @@ contract described below.
 
 | Item | Value |
 |---|---|
-| Checkout | `/home/nr1713/robust_kernelbench` |
-| Branch / commit | `main` / `1497dbb` **— wrong branch, must become `v2`** |
-| Install | editable: `robust_kernelbench-0.2.0.dist-info`, `direct_url.json` → `{"url": "file:///home/nr1713/robust_kernelbench", "dir_info": {"editable": true}}` (0.2.0 is the version in v2's `pyproject.toml`) |
+| Port checkout | `/home/nr1713/robust_kernelbench-v2` |
+| Branch / commit | `amd-port` / `59cfc28` (base `v2` / `50d802c`) |
+| Legacy checkout | `/home/nr1713/robust_kernelbench` (`main` / `1497dbb`) — **not used** |
+| Port docs | `/home/nr1713/robust_kernelbench-v2/AMD_PORT.md` |
+| Install | editable `robust_kernelbench-0.2.0` in env_kb2 still maps to the **legacy** checkout; the worktree wins through `PYTHONPATH` |
 | Agent env | `/home/nr1713/.venvs/env_kb2` (uv venv; **no `pip` module**) |
-| `import robust_kernelbench` from `/tmp` | resolves to `/home/nr1713/robust_kernelbench/robust_kernelbench/__init__.py` |
-| `import robust_kernelbench.inference_common` | **fails** on `main` (module does not exist) |
 | torch | `2.12.1+rocm7.2`, `ROCM_HOME=/opt/rocm-7.2.4`, `IS_HIP=True` |
 | GPU | AMD Instinct MI300X, `gfx942`, 8 per node |
-| `evaluate_single` on MI300X | compiles the hipified extension, passes 3/3 correctness trials, and times the kernel **when build dirs are absolute** |
+| Verification | smoke matrix **7/7**, full test suite and sharded `evaluate_all` pass, and an `optimizer-agent` KernelBench round completed (**0.95x, rc=0**) |
 
 ### Gotcha: do not import from `$HOME`
 
-The repo root is `/home/nr1713/robust_kernelbench` and the package is
-`/home/nr1713/robust_kernelbench/robust_kernelbench`. From `$HOME`, Python sees
-the **repo root** as a namespace package named `robust_kernelbench` and shadows
-the editable install (`__file__ is None`). Run checks from the
-`optimizer-agent` repo root or from `/tmp`, never from `$HOME`.
+The worktree root is `/home/nr1713/robust_kernelbench-v2` and the package is
+`/home/nr1713/robust_kernelbench-v2/robust_kernelbench`. From `$HOME`, Python
+sees the legacy checkout root `/home/nr1713/robust_kernelbench` as a namespace
+package named `robust_kernelbench` and shadows the install (`__file__ is None`).
+Run checks from the `optimizer-agent` repo root or from `/tmp`, never `$HOME`.
 
 ---
 
-## 2. Install (keep it editable)
+## 2. Install and select the port
 
-`pip install -e .` is the right model: the checkout remains the source of
-truth, and a branch switch changes the code the agent imports.
+The port lives in the worktree; the venv's editable install still maps to the
+legacy checkout. Select the port in one of two ways:
 
-`v2` has a `pyproject.toml` (`robust-kernelbench` 0.2.0); `main` does **not**.
-The existing editable install is already the v2 build, so switching the
-checkout to `v2` is sufficient and `pip install -e .` is not needed again.
+1. **`PYTHONPATH` (what the launchers do).** Set
+   `ROBUST_KERNELBENCH_ROOT=/home/nr1713/robust_kernelbench-v2`; the launchers
+   put it on `PYTHONPATH`, which takes precedence over the editable finder.
+2. **Repoint the editable install** (persistent):
 
-On this machine the venv is uv-managed and has no `pip` module, so use `uv`:
+   ```bash
+   uv pip install -e /home/nr1713/robust_kernelbench-v2 \
+     --python /home/nr1713/.venvs/env_kb2/bin/python
+   ```
 
-```bash
-uv pip install -e /home/nr1713/robust_kernelbench \
-  --python /home/nr1713/.venvs/env_kb2/bin/python
-```
+   In a normal pip env: `cd /home/nr1713/robust_kernelbench-v2 && pip install -e .`.
 
-On a normal pip environment the same thing is:
-
-```bash
-cd /home/nr1713/robust_kernelbench
-pip install -e .
-```
-
-Then move the checkout to the required branch:
-
-```bash
-git -C /home/nr1713/robust_kernelbench fetch origin
-git -C /home/nr1713/robust_kernelbench checkout v2
-git -C /home/nr1713/robust_kernelbench log --oneline -1   # expect 50d802c or newer
-```
-
-**No reinstall is needed after the checkout** — the editable install points at
-the working tree.
+Do **not** run `pip install -e .` from the legacy `main` checkout: it has no
+`pyproject.toml`. `v2`/`amd-port` do (`robust-kernelbench` 0.2.0).
 
 Verify from a neutral directory:
 
 ```bash
 cd /tmp
+ROBUST_KERNELBENCH_ROOT=/home/nr1713/robust_kernelbench-v2 \
+PYTHONPATH=/home/nr1713/robust_kernelbench-v2 \
 /home/nr1713/.venvs/env_kb2/bin/python - <<'PY'
 import robust_kernelbench
 import robust_kernelbench.inference_common as ic
@@ -95,9 +85,13 @@ print(eval_kernel_against_ref)
 PY
 ```
 
-`optimizer-agent`'s `benchmarking/scripts/check_deps.py` now falls back to
-`$HOME/robust_kernelbench` when `ROBUST_KERNELBENCH_ROOT` is unset, so the
-default checkout is discovered without exporting anything.
+`inference_common` imports on the login node; `evaluate_single` imports torch
+and therefore needs a GPU node.
+
+`optimizer-agent`'s `benchmarking/scripts/check_deps.py` now reads the checkout
+source directly (no torch import), so it validates the feature set on the login
+node. It defaults to `$HOME/robust_kernelbench`; set `ROBUST_KERNELBENCH_ROOT`
+to the port worktree.
 
 ---
 
@@ -105,7 +99,8 @@ default checkout is discovered without exporting anything.
 
 | Ref | Commit | Status |
 |---|---|---|
-| `origin/v2` | `50d802c` | required minimum |
+| `amd-port` (worktree) | `59cfc28` | **the finished AMD port** |
+| `origin/v2` | `50d802c` | required base |
 | `origin/v2.2-datasets` | `50d802c` | also acceptable |
 | `main` | `1497dbb` | **not acceptable** |
 
@@ -220,11 +215,11 @@ Do not hardcode `/usr/local/cuda` or require a CUDA toolkit.
 
 ## 6. Smoke matrix to run on MI300X
 
-From `/home/nr1713/robust_kernelbench` (absolute build dirs):
+From `/home/nr1713/robust_kernelbench-v2` (absolute build dirs):
 
 ```bash
 PY=/home/nr1713/.venvs/env_kb2/bin/python
-ROOT=/home/nr1713/robust_kernelbench
+ROOT=/home/nr1713/robust_kernelbench-v2
 BASE="$ROOT/experiments/amd_handoff/trial_1"
 
 $PY robust_kernelbench/evaluate_single.py \
@@ -255,7 +250,8 @@ Expected: `compiled=True`, `correctness=True`, a finite runtime, and
   also hold. Report changes through the branch/commit, not local patches.
 - Keep the checkout at a stable path. `optimizer-agent` uses
   `ROBUST_KERNELBENCH_ROOT` (launchers export it and add it to `PYTHONPATH`).
-- Tell us the final branch and commit hash when the AMD port is ready.
+- Final branch/commit: **`amd-port` / `59cfc28`** in
+  `/home/nr1713/robust_kernelbench-v2`.
 - If the AMD port needs a different torch/Triton version, raise it before
   changing `/home/nr1713/.venvs/env_kb2`; the agent and the AlgoTune evaluator
   share that environment.
@@ -267,17 +263,20 @@ Expected: `compiled=True`, `correctness=True`, a finite runtime, and
 ## 8. Quick verification checklist
 
 ```bash
-# 1. correct branch
-git -C /home/nr1713/robust_kernelbench log --oneline -1        # v2 / 50d802c+
+# 1. correct worktree/branch
+git -C /home/nr1713/robust_kernelbench-v2 log --oneline -1     # amd-port / 59cfc28
 
-# 2. editable install resolves from a neutral cwd
-cd /tmp && /home/nr1713/.venvs/env_kb2/bin/python -c \
+# 2. the port resolves from a neutral cwd
+cd /tmp
+ROBUST_KERNELBENCH_ROOT=/home/nr1713/robust_kernelbench-v2 \
+PYTHONPATH=/home/nr1713/robust_kernelbench-v2 \
+/home/nr1713/.venvs/env_kb2/bin/python -c \
   "import robust_kernelbench, robust_kernelbench.inference_common; print(robust_kernelbench.__file__)"
 
 # 3. dependency checker (from the optimizer-agent repo root)
 cd /home/nr1713/optimizer-agent
+ROBUST_KERNELBENCH_ROOT=/home/nr1713/robust_kernelbench-v2 \
 /home/nr1713/.venvs/env_kb2/bin/python benchmarking/scripts/check_deps.py
 
-# 4. evaluator smoke
-#    (run the section 6 command on a compute node via sbatch)
+# 4. evaluator smoke: run the section 6 command on a compute node via sbatch
 ```
