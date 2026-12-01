@@ -40,6 +40,23 @@ SLURM_OPTS=(--parsable --partition="${PARTITION}")
 
 have_dir() { compgen -G "$1" >/dev/null; }
 
+prepare_openevolve() {
+    local oe_root="${OPENEVOLVE_ROOT:-$HOME/openevolve}"
+    if [ ! -d benchmarking/agents/openevolve/algotune/tasks_full ]; then
+        echo "=== preparing OpenEvolve AlgoTune tasks (one-off, CPU)"
+        python benchmarking/agents/openevolve/algotune/prepare_tasks.py \
+            --source "${oe_root}/examples/algotune" \
+            --manifest benchmarking/tasks/algotune/tasks_full.json \
+            --output benchmarking/agents/openevolve/algotune/tasks_full \
+            --checkpoint-interval 1 --clean || exit 1
+    fi
+    if [ ! -d benchmarking/agents/openevolve/kernelbench/tasks/level_1/pid_1 ]; then
+        echo "=== preparing OpenEvolve KernelBench tasks (one-off, CPU)"
+        python benchmarking/agents/openevolve/kernelbench/prepare_tasks.py \
+            --level 1 --limit 100 --clean || exit 1
+    fi
+}
+
 submit_kb() {   # name, start, end, extra env...
     local name="$1" start="$2" end="$3"; shift 3
     env RUN_PREFIX="${TAG}" EXPERIMENT_NAME="${name}" \
@@ -116,6 +133,9 @@ else
     printf '  advanced no debug   : %s\n' "$ids"; IDS+=("$ids")
 fi
 
+if ! have_dir "${RESULTS_ROOT}/${TAG}openevolve_algotune_*"; then
+    prepare_openevolve
+fi
 if have_dir "${RESULTS_ROOT}/${TAG}openevolve_algotune_*"; then
     echo "  OpenEvolve          : present, skipped"
 else
@@ -126,6 +146,10 @@ else
     printf '  OpenEvolve          : %s\n' "$ids"; IDS+=("$ids")
 fi
 
+if ! have_dir "${RESULTS_ROOT}/${TAG}openevolve_kernelbench_*" \
+   && ! have_dir "${RESULTS_ROOT}/clean_openevolve_kernelbench_*"; then
+    prepare_openevolve
+fi
 if have_dir "${RESULTS_ROOT}/${TAG}openevolve_kernelbench_*" \
    || have_dir "${RESULTS_ROOT}/clean_openevolve_kernelbench_*"; then
     echo "  OpenEvolve KB       : present, skipped"
