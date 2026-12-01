@@ -62,10 +62,21 @@ def check_agent() -> bool:
     return True
 
 
-def check(spec: dict) -> bool:
+def _resolve_root(spec: dict) -> Path:
+    """Return the configured checkout path, falling back to the default.
+
+    The default is written as ``$HOME/...`` in the spec; expand it so a fresh
+    machine works without exporting every variable first.
+    """
     env = os.environ.get(spec["env"])
-    root = Path(env).expanduser() if env else None
-    if root and root.exists() and str(root) not in sys.path:
+    if env:
+        return Path(env).expanduser()
+    return Path(spec["default"].replace("$HOME", str(Path.home()))).expanduser()
+
+
+def check(spec: dict) -> bool:
+    root = _resolve_root(spec)
+    if root.exists() and str(root) not in sys.path:
         sys.path.insert(0, str(root))
 
     label = spec["module"]
@@ -80,7 +91,16 @@ def check(spec: dict) -> bool:
         print(f"       {spec['install']}")
         return not spec["required"]
 
-    path = Path(getattr(module, "__file__", "?"))
+    module_file = getattr(module, "__file__", None)
+    if module_file is None:
+        # A namespace package here usually means the checkout root shadows the
+        # installed package (e.g. importing robust_kernelbench from $HOME).
+        print(
+            f"[warn] {label:22s} resolved as a namespace package (no __file__); "
+            "run from the repository root, not $HOME"
+        )
+        return True
+    path = Path(module_file)
     version = getattr(module, "__version__", "")
     print(f"[ok]   {label:22s} {version:8s} {path}")
 

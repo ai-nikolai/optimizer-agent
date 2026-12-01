@@ -4,7 +4,7 @@
 #SBATCH --error=logs/openevolve_kb_full_%A_%a.err
 #SBATCH --time=24:00:00
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:2,scratch:200g
+#SBATCH --gres=gpu:2
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128G

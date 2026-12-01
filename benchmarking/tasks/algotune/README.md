@@ -206,7 +206,8 @@ AlgoTune task base.
 
 ## Storage
 
-All launchers request scratch and put heavy/temporary data there:
+All launchers put heavy/temporary data under `${TMPDIR:-/tmp}` (no `scratch`
+GRES is required):
 
 ```text
 TMPDIR, torch/triton/inductor caches, HF caches, numba cache, matplotlib cache

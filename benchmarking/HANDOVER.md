@@ -66,6 +66,8 @@ cd optimizer-agent && git checkout feat/benchmarking
 git clone https://github.com/ai-nikolai/robust_kernelbench.git ../robust_kernelbench
 pip install -e ../robust_kernelbench
 git -C ../robust_kernelbench log --oneline -1     # v2 (50d802c) or newer
+# uv venv (no pip): uv pip install -e ../robust_kernelbench --python <venv>/bin/python
+# AMD/ROCm install + evaluator contract: benchmarking/ROBUST_KERNELBENCH_AMD_HANDOFF.md
 
 # third-party, per benchmark
 git clone https://github.com/oripress/AlgoTune.git ../AlgoTune
@@ -78,7 +80,7 @@ export OPENEVOLVE_ROOT=$PWD/../openevolve
 export RESULTS_ROOT=$PWD/../optimizer-agent-results
 
 python benchmarking/scripts/check_deps.py     # fails loudly if a checkout is missing/old
-python -m pytest tests -q        # 65 tests
+python -m pytest tests -q        # 75 tests
 ```
 
 Cluster assumptions and overrides:
@@ -87,12 +89,16 @@ Cluster assumptions and overrides:
 |---|---|---|
 | partition | `gpu` | `PARTITION=... bash benchmarking/run_final_matrix.sh` |
 | account | none | `ACCOUNT=...` |
-| GPU request | `gpu:2` / `gpu:1` per job | `GRES="gpu:2,scratch:100g"` |
+| GPU request | `gpu:2` / `gpu:1` per job | `GRES="gpu:2"` (omit `scratch` on ROCm) |
 | wall limits | 24 h / 12 h / 18 h | `KB_TIME`, `AT_TIME`, `OE_TIME` |
 | conda | `$HOME/miniconda3` | `CONDA_SH=/path/to/conda.sh` |
+| venv (no conda) | conda envs | `AGENT_VENV`, `SERVER_VENV` |
+| model server | start vLLM | `EXTERNAL_SERVER=1 MODEL_URL=...` |
 
 Conda environments: `env_kb2` (agent + evaluators: torch, numpy, scipy, numba)
-and `env_vllm30` (vLLM server). Both launchers activate them by name.
+and `env_vllm30` (vLLM server). Both launchers activate them by name; without
+conda they fall back to `AGENT_VENV` / `SERVER_VENV`. On AMD/ROCm see
+`benchmarking/AMD.md`.
 
 Submit **from the repository root**; the launchers resolve `REPO` from
 `$SLURM_SUBMIT_DIR` and write logs via relative paths.

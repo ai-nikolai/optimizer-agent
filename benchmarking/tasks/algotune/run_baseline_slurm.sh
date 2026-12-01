@@ -3,15 +3,17 @@
 #SBATCH --output=logs/optagent_algotune_baseline_%j.out
 #SBATCH --error=logs/optagent_algotune_baseline_%j.err
 #SBATCH --time=02:00:00
-#SBATCH --partition=small
+#SBATCH --partition=gpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
-#SBATCH --gres=scratch:50g
 
 # CPU-only reference/baseline evaluation for AlgoTune.
 # Runs each task's unoptimized baseline.py through the real evaluator.
 # No vLLM and no GPU are used.
+#
+# Override the partition with `sbatch --partition=...` if your cluster has a
+# dedicated CPU queue. See benchmarking/AMD.md for the ROCm setup.
 
 set -uo pipefail
 
@@ -38,8 +40,9 @@ export MPLCONFIGDIR="${SCRATCH}/mpl"
 cd "${REPO}"
 mkdir -p logs experiments
 
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
-conda activate env_kb2
+source "${REPO}/benchmarking/scripts/slurm_env.sh"
+oa_activate_agent_env || exit 1
+oa_hide_gpus
 export PYTHONPATH="${REPO}:${ALGOTUNE_ROOT}:${PYTHONPATH:-}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 
