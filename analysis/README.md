@@ -2,6 +2,15 @@
 
 Tools for inspecting optimizer-agent experiment output.
 
+Benchmark runs write outside the repository (`$RESULTS_ROOT`, default
+`../optimizer-agent-results`), so point the tools there:
+
+```bash
+export RESULTS_ROOT=${RESULTS_ROOT:-../optimizer-agent-results}
+python analysis/collect_results.py --experiments-dir "$RESULTS_ROOT" --version final
+python analysis/interactive.py    --data-dir "$RESULTS_ROOT" --version final
+```
+
 ## Install
 
 ```bash
@@ -35,6 +44,7 @@ experiment_results_<version>.csv
 experiment_results_summary_deb_<version>.csv
 experiment_results_summary_<version>.csv
 experiment_results_summary_agg_<version>.csv
+experiment_results_tokens_<version>.csv
 ```
 
 ## 2. Build candidate lineage
