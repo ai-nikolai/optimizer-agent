@@ -56,6 +56,8 @@ cd optimizer-agent && git checkout feat/benchmarking
 git clone https://github.com/ai-nikolai/robust_kernelbench.git ../robust_kernelbench
 git -C ../robust_kernelbench log --oneline -1      # expect v2 (50d802c) or newer
 pip install -e ../robust_kernelbench                # editable, so the checkout is the source of truth
+# AMD/ROCm and uv-venv notes: benchmarking/ROBUST_KERNELBENCH_AMD_HANDOFF.md
+# (uv venvs have no pip: uv pip install -e ../robust_kernelbench --python <venv>/bin/python)
 
 # 3. third-party, per benchmark
 git clone https://github.com/oripress/AlgoTune.git ../AlgoTune
@@ -67,6 +69,12 @@ conda activate env_kb2      # agent + evaluators (torch, numpy, scipy, numba)
 pip install -e .
 # env_vllm30 is only for the vLLM server (OpenAI-compatible API)
 
+# No conda (AMD/ROCm or uv venv)? Use explicit environments instead:
+#   export AGENT_VENV=/path/to/venv      # agent + evaluators
+#   export SERVER_VENV=/path/to/venv     # vLLM, if self-hosting
+#   export EXTERNAL_SERVER=1 MODEL_URL=...   # if using an existing server
+# See benchmarking/AMD.md for the MI300X setup.
+
 # 5. environment variables (launchers default to $HOME/<name>; export these if
 #    your checkouts live elsewhere)
 export ALGOTUNE_ROOT=$PWD/../AlgoTune
@@ -77,7 +85,7 @@ export RESULTS_ROOT=$PWD/../optimizer-agent-results
 
 # 6. sanity — this prints the remediation for anything missing
 python benchmarking/scripts/check_deps.py
-python -m pytest tests -q            # 65 tests
+python -m pytest tests -q            # 75 tests
 
 # 7. submit from the repository root: the launchers write logs via relative
 #    paths and derive REPO from their own location
@@ -132,8 +140,10 @@ identical across agents.
 
 ## 4. How to run
 
-All launchers are `sbatch`-ready and assume Slurm with `--gres=scratch`; they
-put caches in `$TMPDIR` and leave only results/logs in home.
+All launchers are `sbatch`-ready. They request GPUs without `scratch` (many
+ROCm clusters do not provide it), put caches in `$TMPDIR`, and leave only
+results/logs in home. Add `--gres=...,scratch:...` only if your cluster has it.
+On AMD/ROCm see `benchmarking/AMD.md`.
 
 ### AlgoTune, 154 tasks
 
@@ -273,8 +283,8 @@ Rules the aggregator applies (do not "fix" these without reading the history):
 5. **Queue/congestion.** This cluster's GPU partition is shared and often
    backfills for days. `sacct` occasionally goes down (`slurmdbd` connection
    refused); use `squeue` + the run artifacts.
-6. **Home quota is 1 TB.** Runs must use `--gres=scratch` and `$TMPDIR`
-   (launchers already do); only results and logs belong in home.
+6. **Home quota is 1 TB.** Launchers keep caches in `$TMPDIR`; only results and
+   logs belong in home. Add `--gres=scratch` only on clusters that provide it.
 7. **KernelBench precision/copy issues are fixed in `robust_kernelbench` v2.**
    Raw timings are preserved and `improved`/`is_reference_copy` are exposed.
    Keep the checkout on `v2` (or newer).
@@ -324,7 +334,7 @@ python benchmarking/scripts/check_deps.py
 python benchmarking/aggregate_results.py --tag clean
 
 # tests
-python -m pytest tests -q        # 65 tests
+python -m pytest tests -q        # 75 tests
 
 # sanity: prompt configs render
 python - <<'PY'
@@ -356,6 +366,10 @@ PY
 5. `benchmarking/RECURSIVE_ADVANCED_ANALYSIS.md` — per-failure-class deep dive.
 6. `benchmarking/ROBUST_KERNELBENCH_FEEDBACK.md` — evaluator bug report (fixed
    upstream in `1139ebc`; kept for the contract).
+7. `benchmarking/ROBUST_KERNELBENCH_AMD_HANDOFF.md` — the evaluator contract and
+   the AMD/MI300X port hand-off (branch, editable install, smoke matrix).
+8. `benchmarking/AMD.md` — running the launchers on ROCm (venv, no CUDA_HOME,
+   no `scratch` GRES, external model server).
 
 ## 11. Pushing and the dependency contract
 

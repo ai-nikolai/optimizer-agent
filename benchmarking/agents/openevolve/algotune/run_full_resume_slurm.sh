@@ -4,7 +4,7 @@
 #SBATCH --error=logs/openevolve_algotune_resume_%A_%a.err
 #SBATCH --time=18:00:00
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1,scratch:100g
+#SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128G
@@ -29,10 +29,12 @@ fi
 PREVIOUS="${PREVIOUS:-${RESULTS_ROOT}/openevolve_algotune_full_1689375_shard*/results.csv}"
 NUM_SHARDS="${NUM_SHARDS:-8}"
 SHARD_INDEX="${SLURM_ARRAY_TASK_ID:-0}"
+PYTHON="${PYTHON:-${AGENT_VENV:+${AGENT_VENV}/bin/python}}"
+PYTHON="${PYTHON:-python}"
 
 # Count tasks that still need a run (all 154 minus the previous ok rows).
 REMAINING="$(
-    python - "${PREVIOUS}" "${REPO}/benchmarking/agents/openevolve/algotune/tasks_full" <<'PY'
+    "${PYTHON}" - "${PREVIOUS}" "${REPO}/benchmarking/agents/openevolve/algotune/tasks_full" <<'PY'
 import csv, glob, sys
 from pathlib import Path
 pattern, tasks_dir = sys.argv[1], Path(sys.argv[2])

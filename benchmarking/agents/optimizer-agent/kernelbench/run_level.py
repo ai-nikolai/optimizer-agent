@@ -19,7 +19,8 @@ Example (model server already running on port 30000):
         --model-name Qwen/Qwen3-Coder-30B-A3B-Instruct \
         --experiments-dir experiments/opt_agent_kb_level1
 
-For parallel GPUs, run several shards (each with its own CUDA_VISIBLE_DEVICES):
+For parallel GPUs, run several shards (each with its own CUDA_VISIBLE_DEVICES
+or HIP_VISIBLE_DEVICES on ROCm):
 
     --num-shards 4 --shard-index 0
     --num-shards 4 --shard-index 1
@@ -168,7 +169,15 @@ def main():
         run_prefix = "problem"
         source_desc = f"dataset {dataset_dir}"
     else:
-        from robust_kernelbench.inference_common import load_dataset_for_level
+        try:
+            from robust_kernelbench.inference_common import load_dataset_for_level
+        except ImportError as exc:
+            raise SystemExit(
+                "robust_kernelbench is missing inference_common.load_dataset_for_level; "
+                "check the checkout out to v2 (50d802c) or newer "
+                "(see benchmarking/ROBUST_KERNELBENCH_AMD_HANDOFF.md). "
+                f"Original error: {exc}"
+            ) from exc
 
         dataset = load_dataset_for_level(args.level, use_filter=args.filter)
         rows = list(dataset)

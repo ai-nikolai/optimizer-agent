@@ -4,7 +4,7 @@
 #SBATCH --error=logs/optagent_kb_%j.err
 #SBATCH --time=04:00:00
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:2,scratch:100g
+#SBATCH --gres=gpu:2
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
@@ -18,6 +18,10 @@
 #
 # Environment overrides: MODEL_NAME, LEVEL, ROUNDS, LIMIT, SHARD_INDEX,
 # NUM_SHARDS, GPU_MEM_UTIL, MAX_MODEL_LEN, MAX_TOKENS, KB_*_TRIALS.
+#
+# Works on NVIDIA (conda + CUDA) and AMD (venv + ROCm). On a machine without
+# vLLM, set EXTERNAL_SERVER=1 and MODEL_URL to use an existing OpenAI-compatible
+# endpoint; see benchmarking/AMD.md and benchmarking/scripts/slurm_env.sh.
 
 set -uo pipefail
 
@@ -75,63 +79,18 @@ EVALUATE="${EVALUATE:-${DEFAULT_EVALUATE}}"
 cd "${REPO}"
 mkdir -p logs experiments
 
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
-conda activate env_vllm30
+source "${REPO}/benchmarking/scripts/slurm_env.sh"
+oa_start_model_server "logs/vllm_optagent_kb_${JOB_ID}.log" || exit 1
+trap oa_stop_model_server EXIT
 
-export CUDA_VISIBLE_DEVICES=0
-export PATH="/usr/local/cuda/bin:${PATH}"
-export CUDA_HOME="/usr/local/cuda"
-export PYTHONUNBUFFERED=1
-
-echo "=== starting vLLM for KernelBench job ${JOB_ID} at $(date +%T)"
-setsid python3 -m vllm.entrypoints.openai.api_server \
-    --model "${MODEL_NAME}" \
-    --served-model-name "${MODEL_NAME}" \
-    --tensor-parallel-size 1 \
-    --host 0.0.0.0 \
-    --port "${PORT}" \
-    --max-model-len "${MAX_MODEL_LEN}" \
-    --gpu-memory-utilization "${GPU_MEM_UTIL}" \
-    --dtype bfloat16 \
-    --enforce-eager > "logs/vllm_optagent_kb_${JOB_ID}.log" 2>&1 &
-SERVER_PID=$!
-
-cleanup() {
-    echo "=== stopping vLLM (pgid ${SERVER_PID}) at $(date +%T)"
-    kill -- "-${SERVER_PID}" 2>/dev/null || kill "${SERVER_PID}" 2>/dev/null || true
-    wait "${SERVER_PID}" 2>/dev/null || true
-}
-trap cleanup EXIT
-
-echo "=== waiting for vLLM at $(date +%T)"
-for _ in $(seq 1 1800); do
-    if curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/health" > /dev/null 2>&1 \
-       || curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/v1/models" > /dev/null 2>&1; then
-        echo "=== vLLM ready at $(date +%T)"
-        break
-    fi
-    kill -0 "${SERVER_PID}" 2>/dev/null || {
-        echo "FATAL: vLLM died during startup" >&2
-        tail -40 "logs/vllm_optagent_kb_${JOB_ID}.log" >&2
-        exit 1
-    }
-    sleep 2
-done
-
-if ! curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/v1/models" > /dev/null 2>&1; then
-    echo "FATAL: vLLM did not become ready" >&2
-    exit 1
-fi
-
-conda deactivate
-conda activate env_kb2
+oa_activate_agent_env || exit 1
 ROBUST_KB="${ROBUST_KB:-$HOME/robust_kernelbench}"
 export ROBUST_KERNELBENCH_ROOT="${ROBUST_KB}"
 export PYTHONPATH="${REPO}:${ROBUST_KB}:${PYTHONPATH:-}"
 if [ -d "${ROBUST_KB}/.git" ]; then
     echo "=== robust_kernelbench $(git -C "${ROBUST_KB}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 fi
-export CUDA_VISIBLE_DEVICES=1
+oa_export_gpu_env "${AGENT_GPU:-1}"
 export MAX_JOBS="${MAX_JOBS:-4}"
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 export KB_NUM_CORRECT_TRIALS="${KB_NUM_CORRECT_TRIALS:-5}"
@@ -158,8 +117,9 @@ python benchmarking/agents/optimizer-agent/kernelbench/run_level.py \
     "${EXTRA[@]+"${EXTRA[@]}"}" \
     --shard-index "${SHARD_INDEX}" \
     --num-shards "${NUM_SHARDS}" \
-    --model-url "http://localhost:${PORT}" \
+    --model-url "${MODEL_URL}" \
     --model-name "${MODEL_NAME}" \
+    --model-api-key "${MODEL_API_KEY:-<no_key>}" \
     --model-params "{\"temperature\": 0.2, \"max_tokens\": ${MAX_TOKENS}}" \
     --prompt-config "${PROMPT_CONFIG}" \
     --feedback-config "${FEEDBACK_CONFIG}" \

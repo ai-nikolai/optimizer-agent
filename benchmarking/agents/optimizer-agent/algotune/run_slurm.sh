@@ -4,7 +4,7 @@
 #SBATCH --error=logs/optagent_algotune_%j.err
 #SBATCH --time=24:00:00
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1,scratch:100g
+#SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128G
@@ -15,6 +15,10 @@
 #
 # Smoke test: LIMIT=1 ROUNDS=1 sbatch benchmarking/agents/optimizer-agent/algotune/run_slurm.sh
 # Full manifest: sbatch benchmarking/agents/optimizer-agent/algotune/run_slurm.sh
+#
+# Works on NVIDIA (conda + CUDA) and AMD (venv + ROCm). On a machine without
+# vLLM, set EXTERNAL_SERVER=1 and MODEL_URL to use an existing OpenAI-compatible
+# endpoint; see benchmarking/AMD.md and benchmarking/scripts/slurm_env.sh.
 
 set -uo pipefail
 
@@ -72,58 +76,13 @@ EXPERIMENT_DIR="${EXPERIMENT_DIR:-${RESULTS_ROOT}/algotune_v1_${JOB_ID}}"
 cd "${REPO}"
 mkdir -p logs experiments
 
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
-conda activate env_vllm30
+source "${REPO}/benchmarking/scripts/slurm_env.sh"
+oa_start_model_server "logs/vllm_algotune_${JOB_ID}.log" || exit 1
+trap oa_stop_model_server EXIT
 
-export CUDA_VISIBLE_DEVICES=0
-export PATH="/usr/local/cuda/bin:${PATH}"
-export CUDA_HOME="/usr/local/cuda"
-export PYTHONUNBUFFERED=1
-
-echo "=== starting vLLM job ${JOB_ID} at $(date +%T)"
-setsid python3 -m vllm.entrypoints.openai.api_server \
-    --model "${MODEL_NAME}" \
-    --served-model-name "${MODEL_NAME}" \
-    --tensor-parallel-size 1 \
-    --host 0.0.0.0 \
-    --port "${PORT}" \
-    --max-model-len "${MAX_MODEL_LEN}" \
-    --gpu-memory-utilization "${GPU_MEM_UTIL}" \
-    --dtype bfloat16 \
-    --enforce-eager > "logs/vllm_algotune_${JOB_ID}.log" 2>&1 &
-SERVER_PID=$!
-
-cleanup() {
-    echo "=== stopping vLLM (pgid ${SERVER_PID}) at $(date +%T)"
-    kill -- "-${SERVER_PID}" 2>/dev/null || kill "${SERVER_PID}" 2>/dev/null || true
-    wait "${SERVER_PID}" 2>/dev/null || true
-}
-trap cleanup EXIT
-
-echo "=== waiting for vLLM at $(date +%T)"
-for _ in $(seq 1 1800); do
-    if curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/health" > /dev/null 2>&1 \
-       || curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/v1/models" > /dev/null 2>&1; then
-        echo "=== vLLM ready at $(date +%T)"
-        break
-    fi
-    kill -0 "${SERVER_PID}" 2>/dev/null || {
-        echo "FATAL: vLLM died during startup" >&2
-        tail -40 "logs/vllm_algotune_${JOB_ID}.log" >&2
-        exit 1
-    }
-    sleep 2
-done
-
-if ! curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/v1/models" > /dev/null 2>&1; then
-    echo "FATAL: vLLM did not become ready" >&2
-    exit 1
-fi
-
-conda deactivate
-conda activate env_kb2
+oa_activate_agent_env || exit 1
 export PYTHONPATH="${REPO}:${ALGOTUNE_ROOT}:${PYTHONPATH:-}"
-export CUDA_VISIBLE_DEVICES=""
+oa_hide_gpus
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 export ALGOTUNE_ROOT
 export ALGOTUNE_TIMING_RUNS="${ALGOTUNE_TIMING_RUNS:-3}"
@@ -150,8 +109,9 @@ python benchmarking/agents/optimizer-agent/algotune/run_tasks.py \
     --rounds "${ROUNDS}" \
     "${EXTRA[@]+"${EXTRA[@]}"}" \
     --algotune-root "${ALGOTUNE_ROOT}" \
-    --model-url "http://localhost:${PORT}" \
+    --model-url "${MODEL_URL}" \
     --model-name "${MODEL_NAME}" \
+    --model-api-key "${MODEL_API_KEY:-<no_key>}" \
     --model-params "{\"temperature\": 0.2, \"max_tokens\": ${MAX_TOKENS}}" \
     --experiments-dir "${EXPERIMENT_DIR}"
 RC=$?

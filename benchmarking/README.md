@@ -123,6 +123,7 @@ PROBLEM_LIMIT=10 ITERATIONS=50 sbatch benchmarking/agents/openevolve/kernelbench
 ```
 
 Environment for the jobs:
-- `env_kb2` for optimizer-agent + AlgoTune evaluator
-- `env_vllm30` only for the vLLM server
+- `env_kb2` for optimizer-agent + AlgoTune evaluator (or `AGENT_VENV`)
+- `env_vllm30` only for the vLLM server (or `SERVER_VENV`)
 - `ALGOTUNE_ROOT` default: `$ALGOTUNE_ROOT`
+- no vLLM? `EXTERNAL_SERVER=1 MODEL_URL=...`; see `benchmarking/AMD.md`

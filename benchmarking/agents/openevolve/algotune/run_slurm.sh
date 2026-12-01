@@ -4,7 +4,7 @@
 #SBATCH --error=logs/openevolve_algotune_%j.err
 #SBATCH --time=12:00:00
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1,scratch:100g
+#SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128G
@@ -15,6 +15,10 @@
 #
 # Uses OpenEvolve's native task files/configs (100 iterations, population 1000,
 # 4 islands, 5 correctness trials) from benchmarking/agents/openevolve/algotune/tasks.
+#
+# Works on NVIDIA (conda + CUDA) and AMD (venv + ROCm). On a machine without
+# vLLM, set EXTERNAL_SERVER=1 and MODEL_URL to use an existing OpenAI-compatible
+# endpoint; see benchmarking/AMD.md and benchmarking/scripts/slurm_env.sh.
 
 set -uo pipefail
 
@@ -27,7 +31,7 @@ if [ ! -d "${REPO}/benchmarking" ]; then
     echo "FATAL: cannot locate the repository root; submit from it or set REPO" >&2
     exit 1
 fi
-OPENEVOLVE_ROOT="$HOME/openevolve"
+OPENEVOLVE_ROOT="${OPENEVOLVE_ROOT:-$HOME/openevolve}"
 ALGOTUNE_ROOT="${ALGOTUNE_ROOT:-$HOME/AlgoTune}"
 JOB_ID="${SLURM_JOB_ID:-local_$(date +%s)}"
 if [ -n "${SLURM_ARRAY_TASK_ID:-}" ]; then
@@ -54,69 +58,24 @@ MAX_TOKENS="${MAX_TOKENS:-8192}"
 ITERATIONS="${ITERATIONS:-100}"
 TASKS="${TASKS:-}"
 PREPARE="${PREPARE:-1}"
+TASKS_DIR="${TASKS_DIR:-${REPO}/benchmarking/agents/openevolve/algotune/tasks}"
+CHECKPOINT_INTERVAL="${CHECKPOINT_INTERVAL:-1}"
 EXPERIMENT_DIR="${EXPERIMENT_DIR:-${RESULTS_ROOT}/openevolve_algotune_${JOB_ID}}"
 
 cd "${REPO}"
 mkdir -p logs experiments
 
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
-conda activate env_vllm30
+source "${REPO}/benchmarking/scripts/slurm_env.sh"
+oa_start_model_server "logs/vllm_openevolve_algotune_${JOB_ID}.log" || exit 1
+trap oa_stop_model_server EXIT
 
-export CUDA_VISIBLE_DEVICES=0
-export PATH="/usr/local/cuda/bin:${PATH}"
-export CUDA_HOME="/usr/local/cuda"
-export PYTHONUNBUFFERED=1
-
-echo "=== starting vLLM (OpenEvolve AlgoTune) ${JOB_ID} at $(date +%T)"
-setsid python3 -m vllm.entrypoints.openai.api_server \
-    --model "${MODEL_NAME}" \
-    --served-model-name "${MODEL_NAME}" \
-    --tensor-parallel-size 1 \
-    --host 0.0.0.0 \
-    --port "${PORT}" \
-    --max-model-len "${MAX_MODEL_LEN}" \
-    --gpu-memory-utilization "${GPU_MEM_UTIL}" \
-    --dtype bfloat16 \
-    --enforce-eager > "logs/vllm_openevolve_algotune_${JOB_ID}.log" 2>&1 &
-SERVER_PID=$!
-
-cleanup() {
-    echo "=== stopping vLLM (pgid ${SERVER_PID}) at $(date +%T)"
-    kill -- "-${SERVER_PID}" 2>/dev/null || kill "${SERVER_PID}" 2>/dev/null || true
-    wait "${SERVER_PID}" 2>/dev/null || true
-}
-trap cleanup EXIT
-
-echo "=== waiting for vLLM at $(date +%T)"
-for _ in $(seq 1 1800); do
-    if curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/health" > /dev/null 2>&1 \
-       || curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/v1/models" > /dev/null 2>&1; then
-        echo "=== vLLM ready at $(date +%T)"
-        break
-    fi
-    kill -0 "${SERVER_PID}" 2>/dev/null || {
-        echo "FATAL: vLLM died during startup" >&2
-        tail -40 "logs/vllm_openevolve_algotune_${JOB_ID}.log" >&2
-        exit 1
-    }
-    sleep 2
-done
-
-if ! curl -s -f --max-time 5 --connect-timeout 2 "http://localhost:${PORT}/v1/models" > /dev/null 2>&1; then
-    echo "FATAL: vLLM did not become ready" >&2
-    exit 1
-fi
-
-conda deactivate
-conda activate env_kb2
-export CUDA_VISIBLE_DEVICES=""
-export PATH="/usr/local/cuda/bin:${PATH}"
-export CUDA_HOME="/usr/local/cuda"
+oa_activate_agent_env || exit 1
+oa_hide_gpus
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
 export ALGOTUNE_PATH="${ALGOTUNE_ROOT}"
 export ALGOTUNE_ROOT="${ALGOTUNE_ROOT}"
 export ALGOTUNE_ROBUST="${ALGOTUNE_ROBUST:-1}"
-export OPENAI_API_KEY="${OPENAI_API_KEY:-dummy}"
+export OPENAI_API_KEY="${OPENAI_API_KEY:-${MODEL_API_KEY:-dummy}}"
 export PYTHONPATH="${REPO}:${OPENEVOLVE_ROOT}:${ALGOTUNE_ROOT}:${PYTHONPATH:-}"
 
 EXTRA=()
@@ -128,7 +87,7 @@ if [ -n "${TIMEOUT_PER_TASK:-}" ]; then EXTRA+=(--timeout-per-task "${TIMEOUT_PE
 
 if [ "${PREPARE}" = "1" ]; then
     echo "=== preparing OpenEvolve AlgoTune tasks at $(date +%T)"
-    PREP_ARGS=(--clean --output "${TASKS_DIR}" --checkpoint-interval "${CHECKPOINT_INTERVAL}" --model-url "http://localhost:${PORT}/v1" --model-name "${MODEL_NAME}" --max-tokens "${MAX_TOKENS}")
+    PREP_ARGS=(--clean --output "${TASKS_DIR}" --checkpoint-interval "${CHECKPOINT_INTERVAL}" --model-url "$(oa_model_v1_url)" --model-name "${MODEL_NAME}" --max-tokens "${MAX_TOKENS}")
     if [ -n "${TASKS}" ]; then PREP_ARGS+=(--tasks "${TASKS}"); fi
     python benchmarking/agents/openevolve/algotune/prepare_tasks.py "${PREP_ARGS[@]}"
 fi

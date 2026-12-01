@@ -12,6 +12,13 @@
 # Three rows may already exist from the November batch; they are reused when
 # present and submitted here when missing, so this script is self-contained on
 # a fresh cluster. Safe to re-run: it only submits what is absent.
+#
+# Portability:
+#   * GPUs are requested without `scratch`; caches go to $TMPDIR.
+#   * Set AGENT_VENV=/path/to/venv if `python` is not already the agent env.
+#   * Set EXTERNAL_SERVER=1 and MODEL_URL=... to skip vLLM in every job.
+#   * On an 8-GPU node the jobs queue in waves; KernelBench needs 2 GPUs per
+#     job, AlgoTune arrays need one GPU per shard. See benchmarking/AMD.md.
 
 set -uo pipefail
 
@@ -20,10 +27,20 @@ RESULTS_ROOT="${RESULTS_ROOT:-$(dirname "${REPO}")/optimizer-agent-results}"
 TAG="${TAG:-final_}"
 PARTITION="${PARTITION:-gpu}"
 ACCOUNT="${ACCOUNT:-}"
-GRES="${GRES:-}"                 # optional override, e.g. gpu:2,scratch:100g
+GRES="${GRES:-}"                 # optional override, e.g. gpu:2 (no scratch on ROCm clusters)
 KB_TIME="${KB_TIME:-24:00:00}"
 AT_TIME="${AT_TIME:-12:00:00}"
 OE_TIME="${OE_TIME:-18:00:00}"
+# If the caller activated a venv/conda env, pass it to the jobs so the
+# preflight and the job payloads use the same interpreter.
+if [ -z "${AGENT_VENV:-}" ] && [ -n "${VIRTUAL_ENV:-}" ]; then
+    export AGENT_VENV="${VIRTUAL_ENV}"
+fi
+if [ -z "${AGENT_CONDA_ENV:-}" ] && [ -n "${CONDA_DEFAULT_ENV:-}" ]; then
+    export AGENT_CONDA_ENV="${CONDA_DEFAULT_ENV}"
+fi
+PYTHON="${PYTHON:-${AGENT_VENV:+${AGENT_VENV}/bin/python}}"
+PYTHON="${PYTHON:-python}"
 mkdir -p "${RESULTS_ROOT}"
 
 if ! squeue -u "${USER}" -h -o "%T" >/dev/null 2>&1; then
@@ -33,14 +50,24 @@ if ! squeue -u "${USER}" -h -o "%T" >/dev/null 2>&1; then
 fi
 
 cd "${REPO}" || exit 1
+source "${REPO}/benchmarking/scripts/slurm_env.sh"
 
 # Preflight: fail before submitting anything if the environment is incomplete.
-if ! python -c "import optimizer_agent" >/dev/null 2>&1; then
-    echo "FATAL: optimizer_agent is not importable. Activate the agent env (e.g. env_kb2) and 'pip install -e .'." >&2
+# Run from the repo root: importing from $HOME shadows the robust_kernelbench
+# package with the checkout's top-level directory.
+if ! "${PYTHON}" -c "import optimizer_agent" >/dev/null 2>&1; then
+    echo "FATAL: optimizer_agent is not importable with ${PYTHON}." >&2
+    echo "       Set AGENT_VENV=/path/to/venv or activate the agent env and 'pip install -e .'." >&2
     exit 1
 fi
-if ! python -c "import robust_kernelbench" >/dev/null 2>&1; then
-    echo "FATAL: robust_kernelbench is not importable. Clone it, 'pip install -e' it and set ROBUST_KERNELBENCH_ROOT." >&2
+if ! "${PYTHON}" -c "import robust_kernelbench" >/dev/null 2>&1; then
+    echo "FATAL: robust_kernelbench is not importable with ${PYTHON}." >&2
+    echo "       Clone it, 'pip install -e' it and set ROBUST_KERNELBENCH_ROOT." >&2
+    exit 1
+fi
+if ! "${PYTHON}" -c "from robust_kernelbench.inference_common import load_dataset_for_level" >/dev/null 2>&1; then
+    echo "FATAL: robust_kernelbench is too old: inference_common.load_dataset_for_level is missing." >&2
+    echo "       Check the checkout out to v2 (50d802c) or newer; see benchmarking/ROBUST_KERNELBENCH_AMD_HANDOFF.md." >&2
     exit 1
 fi
 if [ ! -d "${ALGOTUNE_ROOT:-$HOME/AlgoTune}" ]; then
@@ -51,6 +78,18 @@ if [ ! -d "${OPENEVOLVE_ROOT:-$HOME/openevolve}" ]; then
     echo "FATAL: OpenEvolve checkout not found. Set OPENEVOLVE_ROOT (or clone to $HOME/openevolve)." >&2
     exit 1
 fi
+if [ "${EXTERNAL_SERVER:-0}" != "1" ] && [ -z "${MODEL_URL:-}" ]; then
+    if ! command -v vllm >/dev/null 2>&1 && ! "${PYTHON}" -c "import vllm" >/dev/null 2>&1; then
+        echo "WARN: vLLM is not importable; each job will try to start it and fail." >&2
+        echo "      Set EXTERNAL_SERVER=1 MODEL_URL=http://host:port to use a running server." >&2
+    fi
+fi
+
+# Normalise the external checkouts so the jobs see the same paths used in the
+# preflight (launchers default to $HOME/<name>).
+export ALGOTUNE_ROOT="${ALGOTUNE_ROOT:-$HOME/AlgoTune}"
+export OPENEVOLVE_ROOT="${OPENEVOLVE_ROOT:-$HOME/openevolve}"
+export ROBUST_KERNELBENCH_ROOT="${ROBUST_KERNELBENCH_ROOT:-$HOME/robust_kernelbench}"
 
 SLURM_OPTS=(--parsable --partition="${PARTITION}")
 [ -n "${ACCOUNT}" ] && SLURM_OPTS+=(--account="${ACCOUNT}")
@@ -60,18 +99,26 @@ have_dir() { compgen -G "$1" >/dev/null; }
 
 prepare_openevolve() {
     local oe_root="${OPENEVOLVE_ROOT:-$HOME/openevolve}"
+    local model_url
+    model_url="$(oa_model_v1_url)"
+    local model_name="${MODEL_NAME:-Qwen/Qwen3-Coder-30B-A3B-Instruct}"
+    local max_tokens="${MAX_TOKENS:-8192}"
     if [ ! -d benchmarking/agents/openevolve/algotune/tasks_full ]; then
         echo "=== preparing OpenEvolve AlgoTune tasks (one-off, CPU)"
-        python benchmarking/agents/openevolve/algotune/prepare_tasks.py \
+        "${PYTHON}" benchmarking/agents/openevolve/algotune/prepare_tasks.py \
             --source "${oe_root}/examples/algotune" \
             --manifest benchmarking/tasks/algotune/tasks_full.json \
             --output benchmarking/agents/openevolve/algotune/tasks_full \
-            --checkpoint-interval 1 --clean || exit 1
+            --checkpoint-interval 1 --clean \
+            --model-url "${model_url}" --model-name "${model_name}" \
+            --max-tokens "${max_tokens}" || exit 1
     fi
     if [ ! -d benchmarking/agents/openevolve/kernelbench/tasks/level_1/pid_1 ]; then
         echo "=== preparing OpenEvolve KernelBench tasks (one-off, CPU)"
-        python benchmarking/agents/openevolve/kernelbench/prepare_tasks.py \
-            --level 1 --limit 100 --clean || exit 1
+        "${PYTHON}" benchmarking/agents/openevolve/kernelbench/prepare_tasks.py \
+            --level 1 --limit 100 --clean \
+            --model-url "${model_url}" --model-name "${model_name}" \
+            --max-tokens "${max_tokens}" || exit 1
     fi
 }
 
@@ -183,5 +230,5 @@ cat <<EOF
 submitted: ${#IDS[@]} job group(s)
 
 when they finish:
-  python benchmarking/aggregate_results.py --tag ${TAG}
+  ${PYTHON} benchmarking/aggregate_results.py --tag ${TAG}
 EOF

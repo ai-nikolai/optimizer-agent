@@ -4,7 +4,7 @@
 #SBATCH --error=logs/optagent_algotune_full_%A_%a.err
 #SBATCH --time=24:00:00
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1,scratch:100g
+#SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=128G
