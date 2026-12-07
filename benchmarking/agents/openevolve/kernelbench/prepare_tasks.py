@@ -17,6 +17,7 @@ Examples:
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -24,8 +25,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
 ROBUST_KB_ROOT = Path(
-    str(Path.home() / "robust_kernelbench")
-)
+    os.environ.get("ROBUST_KERNELBENCH_ROOT")
+    or os.environ.get("ROBUST_KB")
+    or str(Path.home() / "robust_kernelbench")
+).expanduser()
 if str(ROBUST_KB_ROOT) not in sys.path:
     sys.path.insert(0, str(ROBUST_KB_ROOT))
 

@@ -3,7 +3,9 @@
 The agent is agnostic to prompt *content*: a config is a set of named stages
 (``core``, ``strategy``, ``feedback``), each with ``system`` and ``user``
 sections. A slot whose ``{placeholder}`` is missing from ``prompt_data`` is
-dropped, so the same config works before and after a result exists.
+dropped, so the same config works before and after a result exists. Only
+simple ``{name}`` placeholders are substituted; literal braces (for example the
+JSON output schema of the classifier) are preserved.
 
 Two config shapes are accepted:
 
@@ -25,7 +27,36 @@ the generic behaviour:
     }
 """
 
+import re
+
 from optimizer_agent.feedback import normalise_stage
+
+# ``str.format`` cannot be used for prompt templates: configs legitimately
+# contain literal JSON (e.g. the classifier output schema), and a lone ``{``
+# makes ``format`` raise. This matches only simple ``{name}`` placeholders so
+# JSON braces are left untouched.
+_PLACEHOLDER_RE = re.compile(r"(?<!\{)\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _render_template(template, prompt_data):
+    """Substitute ``{name}`` placeholders, leaving literal braces alone.
+
+    Returns ``None`` when the template references a name that is missing from
+    ``prompt_data``; callers drop that slot, matching the historical behaviour
+    of ``str.format`` + ``KeyError``.
+    """
+    missing = False
+
+    def replace(match):
+        nonlocal missing
+        key = match.group(1)
+        if key in prompt_data:
+            return str(prompt_data[key])
+        missing = True
+        return match.group(0)
+
+    rendered = _PLACEHOLDER_RE.sub(replace, template)
+    return None if missing else rendered
 
 DEFAULT_PROMPT_CONFIG = {
     "improve": {
@@ -314,9 +345,8 @@ def create_prompt(prompt_type="core", prompt_data=None, prompt_config=None):
             template = prompts.get(key)
             if not template:
                 continue
-            try:
-                rendered = template.format(**prompt_data)
-            except (KeyError, IndexError, ValueError):
+            rendered = _render_template(template, prompt_data)
+            if rendered is None:
                 # A slot whose data is unavailable is simply omitted.
                 continue
             parts.append(rendered)
