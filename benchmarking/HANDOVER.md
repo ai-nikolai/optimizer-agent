@@ -93,7 +93,7 @@ Cluster assumptions and overrides:
 | wall limits | 24 h / 12 h / 18 h | `KB_TIME`, `AT_TIME`, `OE_TIME` |
 | conda | `$HOME/miniconda3` | `CONDA_SH=/path/to/conda.sh` |
 | venv (no conda) | conda envs | `AGENT_VENV`, `SERVER_VENV` |
-| model server | start vLLM | `EXTERNAL_SERVER=1 MODEL_URL=...` |
+| model server | start vLLM | `EXTERNAL_SERVER=1 MODEL_URL=...`; on ROCm `SERVER_IMAGE=.../vllm-rocm*.sif` |
 
 Conda environments: `env_kb2` (agent + evaluators: torch, numpy, scipy, numba)
 and `env_vllm30` (vLLM server). Both launchers activate them by name; without

@@ -229,16 +229,58 @@ oa_start_model_server() {
         oa_wait_for_model_server "${MODEL_URL}" || return 1
         return 0
     fi
-    oa_activate_server_env || return 1
     oa_export_gpu_env "${SERVER_GPU:-0}"
     export PYTHONUNBUFFERED=1
-    echo "=== starting vLLM for ${JOB_ID:-job} at $(date +%T)"
     local model="${MODEL_NAME:-Qwen/Qwen3-Coder-30B-A3B-Instruct}"
-    setsid python -m vllm.entrypoints.openai.api_server \
+    local -a launch
+    if [ -n "${SERVER_IMAGE:-}" ]; then
+        # Run vLLM from a ROCm Apptainer image (no vLLM in the agent venv).
+        # This mirrors robust_kernelbench's AMD serving path.
+        if ! command -v apptainer >/dev/null 2>&1; then
+            echo "FATAL: SERVER_IMAGE is set but apptainer is not available" >&2
+            return 1
+        fi
+        if oa_is_amd && [ -z "${VLLM_ROCM_USE_AITER:-}" ]; then
+            # aiter's JIT MoE build fails on this node; force the safe path.
+            export VLLM_ROCM_USE_AITER=0
+        fi
+        if [ -z "${HF_HOME:-}" ] && [ -d "/projects/${USER:-$(id -un)}/rkb/hf/hub" ]; then
+            export HF_HOME="/projects/${USER:-$(id -un)}/rkb/hf"
+        fi
+        local -a binds=(--bind "${HOME}:${HOME}")
+        local dir
+        for dir in /projects "${TMPDIR:-/tmp}"; do
+            if [ -d "${dir}" ]; then
+                binds+=(--bind "${dir}:${dir}")
+            fi
+        done
+        local hf_home="${HF_HOME:-$HOME/.cache/huggingface}"
+        local -a envs=(
+            --env "HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES}"
+            --env "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
+            --env "HF_HOME=${hf_home}"
+            --env "PYTORCH_ROCM_ARCH=${PYTORCH_ROCM_ARCH:-gfx942}"
+            --env "TOKENIZERS_PARALLELISM=false"
+            --env "HF_HUB_ENABLE_HF_TRANSFER=${HF_HUB_ENABLE_HF_TRANSFER:-0}"
+        )
+        local var
+        for var in VLLM_ROCM_USE_AITER VLLM_USE_AITER VLLM_ROCM_USE_AITER_MOE NCCL_DEBUG; do
+            if [ -n "${!var:-}" ]; then
+                envs+=(--env "${var}=${!var}")
+            fi
+        done
+        launch=(apptainer exec --rocm "${binds[@]}" "${envs[@]}" "${SERVER_IMAGE}" python)
+        echo "=== starting vLLM in ${SERVER_IMAGE} for ${JOB_ID:-job} at $(date +%T)"
+    else
+        oa_activate_server_env || return 1
+        launch=(python)
+        echo "=== starting vLLM for ${JOB_ID:-job} at $(date +%T)"
+    fi
+    setsid "${launch[@]}" -m vllm.entrypoints.openai.api_server \
         --model "${model}" \
         --served-model-name "${model}" \
         --tensor-parallel-size "${TENSOR_PARALLEL_SIZE:-1}" \
-        --host 0.0.0.0 \
+        --host "${SERVER_HOST:-0.0.0.0}" \
         --port "${PORT:-30000}" \
         --max-model-len "${MAX_MODEL_LEN:-32768}" \
         --gpu-memory-utilization "${GPU_MEM_UTIL:-0.85}" \

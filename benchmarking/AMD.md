@@ -119,13 +119,45 @@ task configs at prepare time, so re-run `prepare_tasks.py` with the new
 `MODEL_URL` when switching servers (or `PREPARE=1`). The launchers export
 `OPENAI_API_KEY` from `MODEL_API_KEY`.
 
-To self-host on ROCm, install a ROCm build of vLLM into a `SERVER_VENV` and set:
+### Local vLLM on ROCm (verified)
 
-```bash
-export SERVER_VENV=/path/to/vllm-rocm-venv
+This cluster has a working ROCm vLLM Apptainer image:
+
+```text
+/projects/nr1713/rkb/containers/vllm-rocm7.0.0-0.11.1.sif
 ```
 
-The launcher then starts vLLM exactly as on the NVIDIA path.
+`oa_start_model_server` uses it when `SERVER_IMAGE` is set; the launcher then
+runs `apptainer exec --rocm ... python -m vllm.entrypoints.openai.api_server`
+with the same flags as the NVIDIA path. On this node `VLLM_ROCM_USE_AITER=0`
+is required (aiter's JIT MoE build fails during engine init), and
+`--enforce-eager` is already set.
+
+```bash
+export SERVER_IMAGE=/projects/nr1713/rkb/containers/vllm-rocm7.0.0-0.11.1.sif
+export HF_HOME=/projects/nr1713/rkb/hf
+export VLLM_ROCM_USE_AITER=0
+export MODEL_NAME=Qwen/Qwen3-Coder-30B-A3B-Instruct
+```
+
+Qwen3-Coder-30B-A3B serves on one MI300X (ready ~120 s, ~19 tok/s single
+stream). The helper sets `HIP_VISIBLE_DEVICES` and `CUDA_VISIBLE_DEVICES` to
+the same index because vLLM's ROCm platform asserts they match.
+
+To keep a server running for many experiments:
+
+```bash
+SERVER_IMAGE=... HF_HOME=... sbatch benchmarking/scripts/serve_vllm_amd.sh
+# then, from other jobs:
+EXTERNAL_SERVER=1 MODEL_URL=http://<server-node>:30000 ...
+```
+
+`serve_vllm_amd.sh` requests one GPU. For TP=2, submit it with
+`--gres=gpu:2` and `TENSOR_PARALLEL_SIZE=2`, and leave a third GPU for the
+evaluator.
+
+For a venv instead, install a ROCm vLLM into `SERVER_VENV`; the launcher falls
+back to it when `SERVER_IMAGE` is unset.
 
 ---
 

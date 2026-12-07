@@ -12,8 +12,9 @@ contract described below.
 
 ## 0. TL;DR
 
-- **The AMD port is complete**: branch `amd-port`, commit `59cfc28`, in the
-  worktree `/home/nr1713/robust_kernelbench-v2` (based on `v2` `50d802c`).
+- **The AMD port is complete and pushed**: `origin/amd-port`, commit
+  `8aeae0c`, in the worktree `/home/nr1713/robust_kernelbench-v2` (based on
+  `v2` `50d802c`).
 - Point `ROBUST_KERNELBENCH_ROOT` at that worktree and keep it on `PYTHONPATH`.
   The shared venv's editable install still maps to the legacy `main` checkout,
   so `PYTHONPATH` is what selects the port. The launchers do this for you.
@@ -30,7 +31,7 @@ contract described below.
 | Item | Value |
 |---|---|
 | Port checkout | `/home/nr1713/robust_kernelbench-v2` |
-| Branch / commit | `amd-port` / `59cfc28` (base `v2` / `50d802c`) |
+| Branch / commit | `amd-port` / `8aeae0c` (pushed as `origin/amd-port`; base `v2` / `50d802c`) |
 | Legacy checkout | `/home/nr1713/robust_kernelbench` (`main` / `1497dbb`) — **not used** |
 | Port docs | `/home/nr1713/robust_kernelbench-v2/AMD_PORT.md` |
 | Install | editable `robust_kernelbench-0.2.0` in env_kb2 still maps to the **legacy** checkout; the worktree wins through `PYTHONPATH` |
@@ -99,7 +100,7 @@ to the port worktree.
 
 | Ref | Commit | Status |
 |---|---|---|
-| `amd-port` (worktree) | `59cfc28` | **the finished AMD port** |
+| `amd-port` (worktree) | `8aeae0c` | **the finished AMD port (pushed)** |
 | `origin/v2` | `50d802c` | required base |
 | `origin/v2.2-datasets` | `50d802c` | also acceptable |
 | `main` | `1497dbb` | **not acceptable** |
@@ -250,7 +251,7 @@ Expected: `compiled=True`, `correctness=True`, a finite runtime, and
   also hold. Report changes through the branch/commit, not local patches.
 - Keep the checkout at a stable path. `optimizer-agent` uses
   `ROBUST_KERNELBENCH_ROOT` (launchers export it and add it to `PYTHONPATH`).
-- Final branch/commit: **`amd-port` / `59cfc28`** in
+- Final branch/commit: **`amd-port` / `8aeae0c`** in
   `/home/nr1713/robust_kernelbench-v2`.
 - If the AMD port needs a different torch/Triton version, raise it before
   changing `/home/nr1713/.venvs/env_kb2`; the agent and the AlgoTune evaluator
@@ -264,7 +265,7 @@ Expected: `compiled=True`, `correctness=True`, a finite runtime, and
 
 ```bash
 # 1. correct worktree/branch
-git -C /home/nr1713/robust_kernelbench-v2 log --oneline -1     # amd-port / 59cfc28
+git -C /home/nr1713/robust_kernelbench-v2 log --oneline -1     # amd-port / 8aeae0c
 
 # 2. the port resolves from a neutral cwd
 cd /tmp

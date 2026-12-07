@@ -72,8 +72,9 @@ pip install -e .
 # No conda (AMD/ROCm or uv venv)? Use explicit environments instead:
 #   export AGENT_VENV=/path/to/venv      # agent + evaluators
 #   export SERVER_VENV=/path/to/venv     # vLLM, if self-hosting
+#   export SERVER_IMAGE=/path/to/vllm.sif    # ROCm vLLM Apptainer image
 #   export EXTERNAL_SERVER=1 MODEL_URL=...   # if using an existing server
-# See benchmarking/AMD.md for the MI300X setup.
+# See benchmarking/AMD.md for the MI300X setup and serve_vllm_amd.sh.
 
 # 5. environment variables (launchers default to $HOME/<name>; export these if
 #    your checkouts live elsewhere)
