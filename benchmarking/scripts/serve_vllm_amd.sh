@@ -36,7 +36,16 @@
 
 set -uo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Slurm copies the batch script to /var/spool, so BASH_SOURCE is not the
+# repository path. Prefer the submit directory, then walk up to the repo root.
+REPO="$(cd "${SLURM_SUBMIT_DIR:-$(dirname "${BASH_SOURCE[0]}")/../..}" && pwd)"
+while [ ! -d "${REPO}/benchmarking" ] && [ "${REPO}" != "/" ]; do
+    REPO="$(dirname "${REPO}")"
+done
+if [ ! -d "${REPO}/benchmarking" ]; then
+    echo "FATAL: cannot locate the repository root; submit from it or set REPO" >&2
+    exit 1
+fi
 cd "${REPO}" || exit 1
 
 # shellcheck disable=SC1091
