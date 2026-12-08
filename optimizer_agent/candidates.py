@@ -219,21 +219,20 @@ class MapElitesCandidates(Population):
             result = {}
         name = str(result.get("class") or result.get("name") or "").strip()
         description = str(result.get("description") or "").strip()
-        is_new = result.get("new")
-        if isinstance(is_new, str):
-            is_new = is_new.strip().lower() in ("true", "1", "yes", "new")
-        else:
-            is_new = bool(is_new)
 
         if self.method == "fixed":
             return name if name in self.taxonomy else "unclassified"
 
-        if name and name in self.taxonomy:
+        if not name:
+            return "unclassified"
+        if name in self.taxonomy:
             return name
-        if is_new and name:
-            if name not in self.taxonomy and len(self.taxonomy) < self.max_cells:
-                self.taxonomy[name] = description or name
-                return name
+        if len(self.taxonomy) < self.max_cells:
+            # Trust a concrete class name even when the model forgets to set
+            # ``new`` (observed with Qwen3-Coder on an empty taxonomy); otherwise
+            # dynamic map-elites collapses to a single "unclassified" cell.
+            self.taxonomy[name] = description or name
+            return name
         return "unclassified"
 
     def _jaccard_key(self, new_generation, current_other):

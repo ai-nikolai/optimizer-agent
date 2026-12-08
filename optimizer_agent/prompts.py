@@ -263,7 +263,9 @@ DEFAULT_PROMPT_CONFIG = {
                     "taxonomy": "## Existing classes:\n{taxonomy_text}",
                     "artifact": "## Artifact:\n{artifact}",
                     "output": (
-                        "## Output\nReturn JSON only: "
+                        "## Output\nReturn JSON only. Set `new` to true when the "
+                        "class is not in the existing list (including an empty "
+                        "list): "
                         '{"class": "class_name", "new": false, '
                         '"description": "short description"}'
                     ),
