@@ -1093,16 +1093,19 @@ class AgentIntegrationTests(unittest.TestCase):
             partial["completed"] = False
             (experiments / "summary.json").write_text(json.dumps(partial))
             partial_server = RecordingServer(["```python\nPARTIAL = 1\n```"])
+            # A partial summary with one completed iteration is extended to two
+            # iterations, not restarted from scratch.
             partial_agent = Agent(
-                num_iterations=1, num_samples=1, server=partial_server
+                num_iterations=2, num_samples=1, server=partial_server
             )
             partial_history = partial_agent.run(
                 baseline=str(baseline),
                 evaluate=str(evaluator),
                 experiments_dir=str(experiments),
             )
-            self.assertEqual(len(partial_history), 1)
+            self.assertEqual(len(partial_history), 2)
             self.assertEqual(len(partial_server.calls), 1)
+            self.assertIn("A = 1", partial_server.calls[0][-1]["content"])
 
             overwrite_server = RecordingServer(["```python\nB = 1\n```"])
             overwrite_agent = Agent(

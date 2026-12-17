@@ -394,6 +394,8 @@ class Agent:
         self.logger = None
         self._events_path = None
         self._resumed = False
+        self._resume_start_iteration = 0
+        self._resume_token_usage = None
         self.token_usage = {
             "prompt_tokens": 0,
             "completion_tokens": 0,
@@ -483,7 +485,7 @@ class Agent:
         shutil.rmtree(resolved)
 
     def _prepare_experiment_dir(self):
-        """Create the experiment dir, resuming a completed run or starting fresh."""
+        """Create the experiment dir and resume a saved history if requested."""
         path = self.experiments_dir
         if self.overwrite and path.exists():
             self._safe_rmtree(path)
@@ -494,26 +496,124 @@ class Agent:
             try:
                 with open(summary_path, "r", encoding="utf-8") as handle:
                     loaded_summary = json.load(handle)
-                if loaded_summary.get("completed", True):
-                    self.summary = loaded_summary
-                    self.history = self.summary.get("history", [])
-                    self.token_usage = loaded_summary.get(
-                        "token_usage", self.token_usage
-                    )
-                    self._resumed = True
-                    print(f"Resuming completed experiment: {path}")
-                    return True
-                print("Warning: partial summary found; restarting this run.")
             except (OSError, ValueError):
                 print("Warning: existing summary.json is unreadable; restarting run")
+                return False
+
+            self.summary = loaded_summary
+            self.history = list(loaded_summary.get("history", []))
+            self.token_usage = loaded_summary.get("token_usage", self.token_usage)
+            start = 0
+            for entry in self.history:
+                try:
+                    start = max(start, int(entry.get("iteration", -1)) + 1)
+                except (TypeError, ValueError):
+                    continue
+            self._resume_start_iteration = start
+            self._resumed = True
+            if start >= self.num_iterations:
+                print(f"Resuming experiment; no new iterations: {path}")
+                return True
+            usage_before = dict(self.token_usage)
+            self._restore_population()
+            self._resume_token_usage = {
+                key: self.token_usage.get(key, 0) - usage_before.get(key, 0)
+                for key in self.token_usage
+            }
+            print(f"Resuming experiment from iteration {start}: {path}")
+            return False
         elif summary_path.exists() and not self.resume:
-            print("Existing completed summary found; rerunning (resume disabled).")
+            print("Existing summary found; rerunning (resume disabled).")
         elif any(path.iterdir()):
             print(
                 "Warning: experiment directory is non-empty without a completed "
                 "summary; restarting this run from scratch."
             )
         return False
+
+    def _restore_population(self):
+        """Rebuild the predecessor population from saved history.
+
+        ``other`` is the selected parent/cell key; it is persisted in new
+        history entries. Older summaries did not store it, so dynamic/fixed
+        map-elites recovers the cell by classifying the saved artifact. That
+        costs LLM calls, which are carried into the first resumed candidate's
+        token accounting.
+        """
+        if not self.history:
+            self.population = None
+            return
+        kwargs = dict(self.population_kwargs)
+        if self.predecessor_selection_method == "map_elites":
+            taxonomy = (self.summary or {}).get("map_elites_taxonomy")
+            if isinstance(taxonomy, dict):
+                kwargs["taxonomy"] = dict(taxonomy)
+                self.map_elites_taxonomy = dict(taxonomy)
+        population = self.population_class(**kwargs)
+        for entry in self.history:
+            path = entry.get("path")
+            if not path:
+                continue
+            other = entry.get("other")
+            if self.predecessor_selection_method == "map_elites" and other is None:
+                try:
+                    artifact = read_file(path)
+                except OSError:
+                    artifact = ""
+                if artifact and self.map_elites_method in ("fixed", "dynamic"):
+                    other = population.get_key(artifact, None)[0]
+                else:
+                    # Cluster cells cannot be reconstructed from old summaries;
+                    # keep the restored candidates in one cell.
+                    other = "restored"
+            candidate = SingleCandidate(
+                path,
+                entry.get("scores") or {},
+                other=other,
+                prompt_data=self._resume_prompt_data(entry),
+                score_key=self.score_key,
+                minimize=self.minimize,
+            )
+            if self.predecessor_selection_method == "map_elites":
+                population.update_candidates(candidate)
+            else:
+                population.update_candidates(
+                    candidate, current_iteration=entry.get("iteration", 0)
+                )
+        self.population = population
+
+    def _resume_prompt_data(self, entry):
+        """Best-effort reconstruction of a saved candidate's prompt context."""
+        prompt_data = self.get_prompt_data()
+        path = entry.get("path")
+        artifact = ""
+        if path:
+            try:
+                artifact = read_file(path)
+                prompt_data["current_implementation"] = artifact
+                prompt_data["current_artifact"] = artifact
+            except OSError:
+                pass
+        scores = entry.get("scores") or {}
+        eval_result = {"scores": scores, "status": entry.get("status", "ok")}
+        prompt_data["scores"] = scores
+        prompt_data["result"] = summarize_result(eval_result)
+        prompt_data["score"] = score_of(scores, key=self.score_key)
+        prompt_data["rank_score"] = rank_score_of(
+            scores, key=self.score_key, minimize=self.minimize
+        )
+        for key in _FEEDBACK_KEYS:
+            prompt_data.pop(key, None)
+        try:
+            self.feedback_strategy.apply(
+                prompt_data, eval_result, artifact, score_key=self.score_key
+            )
+        except Exception:  # noqa: BLE001 - resume must not fail on old scores
+            pass
+        for key in ("failure_stage", "failure_kind"):
+            if entry.get(key):
+                prompt_data[key] = entry[key]
+        return prompt_data
 
     def _setup_logging(self):
         self.logger = logging.getLogger(f"optimizer_agent.{id(self)}")
@@ -618,6 +718,9 @@ class Agent:
         self.reference_path = reference
         self.population = None
         self.history = []
+        self._resumed = False
+        self._resume_start_iteration = 0
+        self._resume_token_usage = None
         self._validate_inputs()
 
         if self._prepare_experiment_dir():
@@ -642,7 +745,7 @@ class Agent:
         )
 
         try:
-            for iteration in range(self.num_iterations):
+            for iteration in range(self._resume_start_iteration, self.num_iterations):
                 print("=" * 36)
                 print(f"---- Running Iteration: {iteration}/{self.num_iterations} ----")
                 print(self)
@@ -816,6 +919,13 @@ class Agent:
             key: self.token_usage.get(key, 0) - usage_before.get(key, 0)
             for key in self.token_usage
         }
+        if self._resume_token_usage:
+            # Classifier calls made while restoring old map-elites cells are
+            # real LLM usage; carry them into the first resumed candidate so
+            # the per-round history sums to the global token totals.
+            for key, value in self._resume_token_usage.items():
+                token_usage[key] = token_usage.get(key, 0) + value
+            self._resume_token_usage = None
         raw_score = score_of(eval_result["scores"], key=self.score_key)
         rank_score = rank_score_of(
             eval_result["scores"], key=self.score_key, minimize=self.minimize
@@ -841,6 +951,7 @@ class Agent:
                 "failure_kind": prompt_data.get("failure_kind"),
                 "scores": eval_result["scores"],
                 "token_usage": token_usage,
+                "other": other,
             }
         )
         self._event(
