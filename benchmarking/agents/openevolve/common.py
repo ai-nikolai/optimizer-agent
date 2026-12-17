@@ -44,5 +44,7 @@ def parse_best(task_dir):
             ),
         ),
         "best_path": str(best_dir / "best_program.py"),
+        "cuda_implementation": metrics.get("cuda_implementation"),
+        "cuda_evidence": metrics.get("cuda_evidence"),
         "info": info,
     }
