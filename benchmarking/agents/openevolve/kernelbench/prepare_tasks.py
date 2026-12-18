@@ -84,6 +84,13 @@ class ModelNew(nn.Module):
 
 
 def config_text(args):
+    prompt_text = "\n".join(
+        "    " + line
+        for line in (HERE.parents[1] / "prompts" / "openevolve_kernelbench.txt")
+        .read_text()
+        .strip()
+        .splitlines()
+    )
     return f'''# OpenEvolve KernelBench task
 max_iterations: 100
 checkpoint_interval: 10
@@ -105,15 +112,7 @@ llm:
 
 prompt:
   system_message: |
-    You are an expert CUDA kernel engineer. The program defines a reference
-    Model, get_inputs and get_init_inputs, plus a ModelNew class. Implement
-    ModelNew with a custom CUDA kernel using torch.utils.cpp_extension.load_inline
-    (a __global__ kernel plus an explicit <<<>>> or cudaLaunch launch). Pure
-    PyTorch, Triton, and the reference-wrapper starting program are rejected by
-    the evaluator. Optimize ModelNew so it produces the same outputs as Model
-    but runs faster. Preserve the ModelNew interface and return complete,
-    runnable Python code. Correctness comes first; invalid or slow kernels score
-    zero.
+{prompt_text}
   num_top_programs: 3
   num_diverse_programs: 2
   include_artifacts: true

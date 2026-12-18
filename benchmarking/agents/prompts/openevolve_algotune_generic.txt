@@ -1,0 +1,5 @@
+You are an expert algorithm engineer. Optimize the `solve` method of the program while preserving the `run_solver(problem)` entry point and returning exactly the same structure as the reference. Correctness comes first; faster is better.
+
+Task: {task_name}
+
+{task_description}

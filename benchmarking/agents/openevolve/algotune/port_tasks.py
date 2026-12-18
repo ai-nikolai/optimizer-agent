@@ -108,11 +108,10 @@ def build_config(name: str, n: int, description: str) -> str:
     algotune["num_runs"] = 3
     algotune["warmup_runs"] = 1
     prompt = (
-        "You are an expert algorithm engineer. Optimize the `solve` method of "
-        "the program while preserving the `run_solver(problem)` entry point and "
-        "returning exactly the same structure as the reference. Correctness "
-        "comes first; faster is better.\n\n"
-        f"Task: {name}\n\n{description[:6000]}\n"
+        (HERE.parents[1] / "prompts" / "openevolve_algotune_generic.txt")
+        .read_text()
+        .replace("{task_name}", name)
+        .replace("{task_description}", description[:6000])
     )
     prompt_cfg = config.setdefault("prompt", {})
     prompt_cfg["system_message"] = prompt

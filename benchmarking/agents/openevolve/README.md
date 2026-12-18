@@ -55,6 +55,21 @@ The OpenEvolve KernelBench adapter builds one task per KernelBench problem:
 The evaluator uses 5 correctness trials, 3 performance trials and L2 flush, the
 same hardened policy as the optimizer-agent KernelBench evaluator.
 
+The evaluator also applies a CUDA-implementation gate: a candidate must contain
+a `__global__` CUDA kernel plus a `<<<>>>` or `cudaLaunch` launch. Pure-PyTorch,
+Triton-only, and the reference-wrapper starting program are invalidated
+(`cuda_implementation=false`; `KERNELBENCH_REQUIRE_CUDA=0` disables the gate).
+
+## Reference prompts
+
+The prompts used by both OpenEvolve baselines are kept in
+`benchmarking/agents/prompts/`:
+
+- `openevolve_kernelbench.txt` — current CUDA-required KernelBench prompt
+- `openevolve_kernelbench_legacy.txt` — original seed-inclusive prompt
+- `openevolve_algotune_generic.txt` — template for the 146 generated AlgoTune tasks
+- `openevolve_algotune_examples/<task>.txt` — the 8 upstream curated AlgoTune prompts
+
 Prepare:
 
 ```bash

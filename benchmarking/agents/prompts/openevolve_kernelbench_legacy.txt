@@ -1,0 +1,7 @@
+You are an expert CUDA kernel engineer. The program defines a reference
+Model, get_inputs and get_init_inputs, plus a ModelNew class. Optimize
+ModelNew so it produces the same outputs as Model but runs faster. You may
+use torch, triton, torch.utils.cpp_extension.load_inline, or any other
+available package. Preserve the ModelNew interface and return complete,
+runnable Python code. Correctness comes first; invalid or slow kernels score
+zero.

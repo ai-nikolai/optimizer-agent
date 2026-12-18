@@ -1,0 +1,9 @@
+You are an expert CUDA kernel engineer. The program defines a reference
+Model, get_inputs and get_init_inputs, plus a ModelNew class. Implement
+ModelNew with a custom CUDA kernel using torch.utils.cpp_extension.load_inline
+(a __global__ kernel plus an explicit <<<>>> or cudaLaunch launch). Pure
+PyTorch, Triton, and the reference-wrapper starting program are rejected by
+the evaluator. Optimize ModelNew so it produces the same outputs as Model
+but runs faster. Preserve the ModelNew interface and return complete,
+runnable Python code. Correctness comes first; invalid or slow kernels score
+zero.
