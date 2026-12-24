@@ -770,6 +770,88 @@ def build_layout():
                         ],
                     ),
                     dcc.Tab(
+                        label="Token efficiency",
+                        value="efficiency",
+                        style=TAB_STYLE,
+                        selected_style=TAB_SELECTED_STYLE,
+                        children=[
+                            dbc.Row(
+                                [
+                                    dbc.Col(
+                                        [
+                                            control_label("X axis", "effx-help"),
+                                            dcc.Dropdown(
+                                                id="eff-x",
+                                                options=[
+                                                    {"label": "Cumulative tokens", "value": "total_tokens"},
+                                                    {"label": "Cumulative LLM calls (turns)", "value": "llm_calls"},
+                                                ],
+                                                value="total_tokens",
+                                                clearable=False,
+                                            ),
+                                        ],
+                                        md=3,
+                                    ),
+                                    dbc.Col(
+                                        [
+                                            control_label("Y axis", "effy-help"),
+                                            dcc.Dropdown(
+                                                id="eff-y",
+                                                options=[
+                                                    {"label": "fast@1 share", "value": "fast_1"},
+                                                    {"label": "fast@2 share", "value": "fast_2"},
+                                                    {"label": "Best combined score", "value": "combined_score"},
+                                                    {"label": "Correctness", "value": "correctness"},
+                                                ],
+                                                value="fast_1",
+                                                clearable=False,
+                                            ),
+                                        ],
+                                        md=3,
+                                    ),
+                                    dbc.Col(
+                                        html.Div(
+                                            "Cumulative token spend (or LLM turns) vs the best score reached so far, "
+                                            "one frontier line per run. This is the token-budget efficiency view.",
+                                            className="app-subtitle mt-4",
+                                        ),
+                                        md=6,
+                                    ),
+                                ],
+                                className="g-3",
+                            ),
+                            dbc.Row(
+                                [
+                                    dbc.Col(
+                                        dbc.Card(
+                                            dbc.CardBody(
+                                                dcc.Graph(
+                                                    id="efficiency-chart",
+                                                    config=GRAPH_CONFIG,
+                                                    style=CHART_STYLE,
+                                                ),
+                                                className="p-2",
+                                            ),
+                                            style=CHART_CARD_STYLE,
+                                        ),
+                                        lg=8,
+                                    ),
+                                    dbc.Col(
+                                        dbc.Card(
+                                            dbc.CardBody(
+                                                html.Div(id="efficiency-table"),
+                                                className="p-3",
+                                            ),
+                                            style=CHART_CARD_STYLE,
+                                        ),
+                                        lg=4,
+                                    ),
+                                ],
+                                className="g-4 mt-1",
+                            ),
+                        ],
+                    ),
+                    dcc.Tab(
                         label="Lineage",
                         value="lineage",
                         style=TAB_STYLE,
@@ -889,6 +971,21 @@ def build_layout():
                 "Select a task to inspect parent → child candidates, score deltas, "
                 "and token usage.",
                 target="lineage-help",
+                placement="left",
+                delay={"show": 100, "hide": 200},
+            ),
+            dbc.Tooltip(
+                "What to put on the efficiency plot's X axis: cumulative tokens "
+                "spent or cumulative LLM calls (turns).",
+                target="effx-help",
+                placement="left",
+                delay={"show": 100, "hide": 200},
+            ),
+            dbc.Tooltip(
+                "What to put on the efficiency plot's Y axis: the best-so-far "
+                "score averaged across tasks (e.g. the share of tasks reaching "
+                "fast@1).",
+                target="effy-help",
                 placement="left",
                 delay={"show": 100, "hide": 200},
             ),
@@ -1381,6 +1478,184 @@ def update_lineage_table(task):
     return dash_table.DataTable(
         data=display[columns].to_dict("records"),
         columns=[{"name": column, "id": column} for column in columns],
+        style_as_list_view=True,
+        style_header={
+            "backgroundColor": "#121821",
+            "color": "#9aa4b2",
+            "fontWeight": "700",
+            "fontSize": "12px",
+            "border": "1px solid #243044",
+        },
+        style_cell={
+            "backgroundColor": "#0b0f14",
+            "color": "#d6dee9",
+            "border": "1px solid #1b2532",
+            "padding": "9px 11px",
+            "fontFamily": "Inter, system-ui, sans-serif",
+            "fontSize": "12.5px",
+            "textAlign": "left",
+        },
+        page_size=12,
+        sort_action="native",
+        style_table={"overflowX": "auto"},
+    )
+
+
+EFF_X_LABELS = {"total_tokens": "Cumulative tokens", "llm_calls": "Cumulative LLM calls"}
+EFF_Y_LABELS = {
+    "fast_1": "fast@1 share",
+    "fast_2": "fast@2 share",
+    "combined_score": "Best combined score",
+    "correctness": "Correctness",
+}
+
+
+def frontier_frame(methods, strategies, feedbacks, x_metric, y_metric):
+    """Per-run frontier: cumulative x spend vs best-so-far y share.
+
+    Computed from the per-task raw rows so "best so far" is a running maximum
+    per problem (not a maximum of per-iteration averages).
+    """
+    raw = filter_frame(load_raw(), methods, strategies, feedbacks)
+    if raw.empty or "iteration" not in raw.columns:
+        return pd.DataFrame()
+    if x_metric not in raw.columns or y_metric not in raw.columns:
+        return pd.DataFrame()
+    raw = raw.dropna(subset=["iteration"]).copy()
+    raw["iteration"] = raw["iteration"].astype(int)
+    raw["_x"] = pd.to_numeric(raw[x_metric], errors="coerce").fillna(0)
+    raw["_y"] = pd.to_numeric(raw[y_metric], errors="coerce")
+    raw["problem_id"] = raw["problem_id"].astype(str)
+
+    per_task_iter = raw.groupby(
+        ["method_name", "method_label", "problem_id", "iteration"], as_index=False
+    ).agg(_x=("_x", "sum"), _y=("_y", "max"))
+    per_task_iter = per_task_iter.sort_values(
+        ["method_name", "problem_id", "iteration"]
+    )
+    grouped = per_task_iter.groupby(["method_name", "problem_id"], group_keys=False)
+    per_task_iter["_cx"] = grouped["_x"].cumsum()
+    per_task_iter["_cy"] = grouped["_y"].cummax()
+
+    frames = []
+    for (method_name, label), subset in per_task_iter.groupby(
+        ["method_name", "method_label"]
+    ):
+        cx = subset.pivot_table(
+            index="iteration", columns="problem_id", values="_cx", aggfunc="last"
+        ).sort_index()
+        cy = subset.pivot_table(
+            index="iteration", columns="problem_id", values="_cy", aggfunc="last"
+        ).sort_index()
+        cum_x = cx.ffill().sum(axis=1)
+        avg_y = cy.ffill().mean(axis=1)
+        frames.append(
+            pd.DataFrame(
+                {
+                    "method_name": method_name,
+                    "method_label": label,
+                    "iteration": cum_x.index,
+                    "x": cum_x.to_numpy(),
+                    "y": avg_y.to_numpy(),
+                }
+            )
+        )
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+@app.callback(
+    Output("efficiency-chart", "figure"),
+    [
+        Input("eff-x", "value"),
+        Input("eff-y", "value"),
+        Input("method-filter", "value"),
+        Input("strat-filter", "value"),
+        Input("feed-filter", "value"),
+    ],
+)
+def update_efficiency_chart(x_metric, y_metric, methods, strategies, feedbacks):
+    x_metric = x_metric or "total_tokens"
+    y_metric = y_metric or "fast_1"
+    df = frontier_frame(methods, strategies, feedbacks, x_metric, y_metric)
+    if df.empty:
+        return empty_figure("No data for this selection")
+    df = df.dropna(subset=["x", "y"])
+    if df.empty:
+        return empty_figure("No finite values for this selection")
+
+    x_title = EFF_X_LABELS.get(x_metric, x_metric)
+    y_title = EFF_Y_LABELS.get(y_metric, y_metric)
+    fig = go.Figure()
+    for index, label in enumerate(df["method_label"].unique()):
+        subset = df[df["method_label"] == label].sort_values("x")
+        fig.add_trace(
+            go.Scatter(
+                x=subset["x"],
+                y=subset["y"],
+                mode="lines+markers",
+                name=label,
+                line=dict(color=PALETTE[index % len(PALETTE)], width=2.5),
+                marker=dict(size=6, line=dict(width=1, color="#0b0f14")),
+                customdata=subset["iteration"],
+                hovertemplate=(
+                    "<b>%{fullData.name}</b><br>"
+                    "iteration %{customdata}<br>"
+                    f"{x_title}: %{{x:,.0f}}<br>"
+                    f"{y_title}: %{{y:,.3f}}"
+                    "<extra></extra>"
+                ),
+            )
+        )
+    fig.update_layout(
+        title=dict(text=f"{y_title} vs {x_title}", font=dict(size=18)),
+        xaxis_title=x_title,
+        yaxis_title=y_title,
+        showlegend=True,
+    )
+    fig.update_xaxes(tickformat=",.0f")
+    if y_metric in {"fast_1", "fast_2", "correctness"}:
+        fig.update_yaxes(range=[0, 1.05], tickformat=".0%")
+    return style_figure(fig, height=560)
+
+
+@app.callback(
+    Output("efficiency-table", "children"),
+    [
+        Input("eff-x", "value"),
+        Input("eff-y", "value"),
+        Input("method-filter", "value"),
+        Input("strat-filter", "value"),
+        Input("feed-filter", "value"),
+    ],
+)
+def update_efficiency_table(x_metric, y_metric, methods, strategies, feedbacks):
+    x_metric = x_metric or "total_tokens"
+    y_metric = y_metric or "fast_1"
+    df = frontier_frame(methods, strategies, feedbacks, x_metric, y_metric)
+    if df.empty:
+        return html.Div("No data for this selection.", className="app-subtitle")
+    x_title = EFF_X_LABELS.get(x_metric, x_metric)
+    y_title = EFF_Y_LABELS.get(y_metric, y_metric)
+    ends = (
+        df.sort_values("x")
+        .groupby("method_label", as_index=False)
+        .last()
+        .sort_values("y", ascending=False)
+    )
+    records = []
+    for row in ends.itertuples():
+        y_text = (
+            f"{row.y:.1%}"
+            if y_metric in {"fast_1", "fast_2", "correctness"}
+            else f"{row.y:,.3f}"
+        )
+        records.append(
+            {"Run": row.method_label, x_title: f"{row.x:,.0f}", y_title: y_text}
+        )
+    display = pd.DataFrame(records)
+    return dash_table.DataTable(
+        data=display.to_dict("records"),
+        columns=[{"name": column, "id": column} for column in display.columns],
         style_as_list_view=True,
         style_header={
             "backgroundColor": "#121821",
