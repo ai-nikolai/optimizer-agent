@@ -6,7 +6,9 @@
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:2
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
+# Right-sized for a 128-CPU / 8-GPU single node so KernelBench evaluators pack
+# alongside the shared vLLM servers and AlgoTune shards without stranding a GPU.
+#SBATCH --cpus-per-task=12
 #SBATCH --mem=400G
 
 # Recursive (repair-chain) baseline: optimizer-agent with bestN_last over the

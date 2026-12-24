@@ -5,7 +5,9 @@
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
+# vLLM serving is GPU-bound; 8 CPUs are enough and leave cores for evaluators,
+# so multiple server + evaluator + AlgoTune jobs can co-tenate one node.
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=128G
 #SBATCH --time=24:00:00
 
