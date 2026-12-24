@@ -23,6 +23,12 @@ from optimizer_agent import EVAL_MARKER
 
 DEFAULT_EVAL_TIMEOUT = 600
 DEFAULT_OUTPUT_TAIL = 20000
+# The evaluator's full stdout/stderr is persisted next to each candidate, but
+# only the last ~1M chars are ever parsed. Cap what is kept on disk so a
+# chatty evaluator (e.g. a kernel that logs every launch) cannot fill the
+# filesystem: without this a single solution can leave tens of MB behind,
+# duplicated for every iteration.
+MAX_PERSISTED_OUTPUT = 1_000_000
 
 _CODE_LANGS = {
     "python",
@@ -253,6 +259,24 @@ def _tail(path, limit=DEFAULT_OUTPUT_TAIL):
         return ""
 
 
+def _cap_file_tail(path, limit=MAX_PERSISTED_OUTPUT):
+    """Truncate ``path`` to its last ``limit`` bytes (best effort)."""
+    if not path:
+        return
+    try:
+        target = Path(path)
+        size = target.stat().st_size
+        if size <= limit:
+            return
+        with open(target, "rb") as handle:
+            handle.seek(size - limit)
+            tail = handle.read(limit)
+        with open(target, "wb") as handle:
+            handle.write(tail)
+    except OSError:
+        pass
+
+
 def run_evaluation(
     evaluate_path,
     solution_path,
@@ -363,6 +387,9 @@ def run_evaluation(
             "stderr_path": str(stderr_path),
         }
     finally:
+        # Bound the persisted evaluator logs (see MAX_PERSISTED_OUTPUT).
+        _cap_file_tail(stdout_path)
+        _cap_file_tail(stderr_path)
         if temporary is not None:
             temporary.cleanup()
 
