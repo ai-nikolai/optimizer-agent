@@ -52,6 +52,8 @@ OA_ROWS = [
      ["kb_full/kb_full_advanced_s*"]),
     ("KernelBench · advanced + debug",
      ["kb_full/kb_full_advanced_debug_s*"]),
+    ("KernelBench · Best-of-N (no context)",
+     ["kb_full/kb_full_bestone_s*"]),
 ]
 
 # OpenEvolve rows: label -> (task dir glob, pid mode)
